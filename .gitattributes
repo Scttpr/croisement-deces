@@ -1,0 +1,6 @@
+# fins de ligne figées, quel que soit le système qui clone le dépôt
+*.sh   text eol=lf
+*.cmd  text eol=crlf
+*.ps1  text eol=crlf
+client/LISEZ-MOI.txt text eol=crlf
+* text=auto

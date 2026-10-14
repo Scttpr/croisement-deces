@@ -1,0 +1,1394 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Croisement décès INSEE</title>
+<style>
+:root {
+  --bg: #f6f6f3; --surface: #ffffff; --ink: #1c1c1a; --muted: #6b6b66; --line: #deded8;
+  --accent: #2b55d6; --accent-ink: #ffffff; --accent-bg: #e8eefc; --ok: #1f7a4a; --warn: #a86500; --err: #b42318;
+  --ok-bg: #e5f3eb; --warn-bg: #fbf0dc; --err-bg: #fbe7e5; --shadow: 0 8px 28px rgba(20, 20, 18, .14);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #151514; --surface: #1e1e1c; --ink: #ececea; --muted: #9a9a94; --line: #34342f;
+    --accent: #7c9cff; --accent-ink: #10121a; --accent-bg: #1f2640; --ok: #6fcf97; --warn: #f0b252; --err: #ff8a80;
+    --ok-bg: #18301f; --warn-bg: #33270f; --err-bg: #3a1a17; --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #151514; --surface: #1e1e1c; --ink: #ececea; --muted: #9a9a94; --line: #34342f;
+  --accent: #7c9cff; --accent-ink: #10121a; --accent-bg: #1f2640; --ok: #6fcf97; --warn: #f0b252; --err: #ff8a80;
+  --ok-bg: #18301f; --warn-bg: #33270f; --err-bg: #3a1a17; --shadow: 0 8px 28px rgba(0, 0, 0, .5);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 64px; }
+a { color: var(--accent); }
+code { font-size: .9em; }
+h1 { font-size: 1.5rem; margin: 0 0 4px; }
+h2 { font-size: 1.05rem; margin: 0 0 14px; display: flex; gap: 10px; align-items: center; }
+h2 .n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: .85rem;
+  background: var(--bg); border: 1px solid var(--line); color: var(--muted); font-variant-numeric: tabular-nums; }
+h2 .n.done { background: var(--ok); border-color: var(--ok); color: var(--surface); font-size: 0; }
+h2 .n.done::after { content: "✓"; font-size: .85rem; font-weight: 700; }
+h2 .aside { margin-left: auto; font-weight: 400; }
+.lead { color: var(--muted); margin: 0 0 6px; }
+.privacy { color: var(--ok); font-size: .85rem; margin: 0 0 20px; }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+.note { font-size: .85rem; color: var(--muted); margin: 8px 0 0; }
+.warn { background: var(--warn-bg); color: var(--warn); border-radius: 8px; padding: 8px 12px; font-size: .85rem; margin-top: 10px; }
+.err { background: var(--err-bg); color: var(--err); border-radius: 8px; padding: 8px 12px; font-size: .85rem; margin-top: 10px; }
+
+/* zones de dépôt */
+.drop { border: 2px dashed var(--line); border-radius: 10px; padding: 26px 18px; text-align: center; cursor: pointer; color: var(--muted); transition: border-color .15s, background .15s; }
+.drop:hover, .drop:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
+.drop .big { display: block; font-size: 1rem; color: var(--ink); font-weight: 600; margin-bottom: 2px; }
+.drop.small { padding: 16px; }
+.drop.loaded { border-style: solid; text-align: left; padding: 12px 16px; background: var(--bg); }
+.drop.loaded .big { display: inline; margin: 0 8px 0 0; }
+.drop .change { color: var(--accent); text-decoration: underline; white-space: nowrap; }
+#dropOverlay { position: fixed; inset: 0; z-index: 50; display: none; place-items: center; background: color-mix(in srgb, var(--bg) 82%, transparent); }
+#dropOverlay div { border: 3px dashed var(--accent); border-radius: 16px; padding: 40px 48px; background: var(--surface); color: var(--ink); text-align: center; box-shadow: var(--shadow); max-width: 90vw; }
+#dropOverlay b { display: block; font-size: 1.15rem; margin-bottom: 4px; }
+body.dragging #dropOverlay { display: grid; }
+
+/* correspondance des colonnes */
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 16px; }
+label.f { display: flex; flex-direction: column; gap: 4px; font-size: .85rem; color: var(--muted); min-width: 0; }
+label.f > span:first-child { color: var(--ink); font-weight: 500; }
+label.f .opt { color: var(--muted); font-weight: 400; }
+label.f .ex { font-size: .78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 1.2em; }
+label.f .ex.bad { color: var(--err); }
+select, input[type=number], input[type=text], input[type=search] { font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; min-width: 0; }
+select.set { border-color: var(--ok); background: var(--ok-bg); }
+select:focus-visible, input:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+details.more { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+details.more > .grid { margin-top: 12px; }
+details summary { cursor: pointer; color: var(--muted); font-size: .85rem; }
+details summary b { color: var(--ink); font-weight: 500; }
+
+/* choix de la source */
+.choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.choice label { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; align-items: start; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; cursor: pointer; }
+.choice label input { margin: 4px 0 0; accent-color: var(--accent); grid-row: span 2; }
+.choice label span { font-size: .82rem; color: var(--muted); }
+.choice label.on { border-color: var(--accent); background: var(--accent-bg); box-shadow: inset 0 0 0 1px var(--accent); }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.opts label { display: flex; gap: 8px; align-items: flex-start; font-size: .9rem; margin-top: 8px; }
+.opts label input { margin-top: 4px; }
+
+button { font: inherit; border-radius: 8px; padding: 8px 16px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+button.primary:hover:not(:disabled) { filter: brightness(1.08); }
+button:disabled { opacity: .5; cursor: not-allowed; }
+
+/* barre d'action, collée au bas de l'écran tant que l'on n'a pas défilé jusqu'à elle */
+.actionbar { position: sticky; bottom: 12px; z-index: 10; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 16px; box-shadow: var(--shadow); }
+.actionbar .checks { display: flex; gap: 6px; }
+.pill { font-size: .8rem; border-radius: 99px; padding: 3px 10px; background: var(--bg); color: var(--muted); border: 1px solid var(--line); white-space: nowrap; }
+.pill.ok { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+.actionbar #runHint { flex: 1 1 220px; font-size: .85rem; color: var(--muted); }
+.actionbar .btns { display: flex; gap: 8px; margin-left: auto; }
+#run { padding: 10px 22px; font-size: 1rem; }
+
+/* progression */
+.progress-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 6px; }
+.progress-head b { font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+progress { width: 100%; height: 12px; accent-color: var(--accent); }
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 10px; }
+.stat { background: var(--bg); border-radius: 8px; padding: 8px 10px; }
+.stat b { display: block; font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.stat span { font-size: .78rem; color: var(--muted); }
+.stat.hi b { color: var(--ok); } .stat.mid b { color: var(--warn); }
+
+/* résultats */
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; margin: 16px 0 10px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; background: var(--bg); border-radius: 9px; padding: 3px; }
+.tabs button { border: 0; background: transparent; padding: 5px 11px; font-size: .85rem; color: var(--muted); border-radius: 7px; }
+.tabs button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, .12); }
+.tabs button i { font-style: normal; font-variant-numeric: tabular-nums; opacity: .75; margin-left: 4px; }
+#search { flex: 1 1 200px; }
+.inline { display: flex; gap: 6px; align-items: center; font-size: .85rem; color: var(--muted); }
+.tablewrap { overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: .85rem; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { background: var(--bg); position: sticky; top: 0; font-weight: 600; z-index: 1; }
+tbody tr:hover td { background: var(--accent-bg); }
+td.num { font-variant-numeric: tabular-nums; text-align: right; color: var(--muted); }
+td.empty { text-align: center; color: var(--muted); padding: 24px; }
+.score { font-weight: 600; font-variant-numeric: tabular-nums; }
+.score::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: currentColor; vertical-align: 1px; }
+.score:empty::before { display: none; }
+.s-hi { color: var(--ok); } .s-mid { color: var(--warn); } .s-lo { color: var(--muted); }
+.hidden { display: none !important; }
+@media (max-width: 600px) {
+  .actionbar { bottom: 0; border-radius: 12px 12px 0 0; margin: 0 -16px 16px; }
+  .actionbar .btns { width: 100%; } .actionbar .btns button { flex: 1; }
+}
+</style>
+</head>
+<body>
+<div id="dropOverlay"><div><b>Déposez vos fichiers ici</b>votre liste CSV, et/ou <code>deces.txt.gz</code></div></div>
+<main>
+  <h1>Croisement avec le fichier des personnes décédées</h1>
+  <p class="lead">Comparez une liste de personnes au <a href="https://www.data.gouv.fr/datasets/fichier-des-personnes-decedees" target="_blank" rel="noopener">fichier INSEE des décès</a> (depuis 1970), avec le scoring flou de matchID.</p>
+  <p class="privacy">🔒 Votre fichier reste sur cet ordinateur : il est lu et comparé dans le navigateur. Seuls les fichiers publics de l'INSEE sont téléchargés depuis data.gouv.fr.</p>
+
+  <section class="card">
+    <h2><span class="n" id="n1">1</span> Votre liste de personnes</h2>
+    <div class="drop" id="drop" role="button" tabindex="0"><span id="dropText"><span class="big">Déposez votre fichier CSV ici</span>ou cliquez pour le choisir</span></div>
+    <input type="file" id="csvInput" accept=".csv,.txt,.tsv,text/csv" hidden>
+    <div id="csvInfo" class="hidden">
+      <p class="note" id="csvSummary"></p>
+      <div class="grid" id="mapping" style="margin-top:12px"></div>
+      <label class="f" id="dateFormatField"><span>Format des dates</span>
+        <select id="dateFormat">
+          <option value="auto">Automatique</option>
+          <option value="dmy">JJ/MM/AAAA</option>
+          <option value="mdy">MM/JJ/AAAA</option>
+          <option value="ymd">AAAA-MM-JJ</option>
+          <option value="compact">AAAAMMJJ</option>
+        </select>
+        <span class="ex" id="ex_dateFormat"></span>
+      </label>
+      <details class="more" id="extraFields"><summary><b>Informations complémentaires</b> — sexe, lieu de naissance, identifiant · <span id="extraCount"></span></summary>
+        <div class="grid" id="mappingExtra"></div>
+        <p class="note">Facultatives : le lieu de naissance et le sexe affinent le score ; l'identifiant est seulement affiché dans les résultats.</p>
+      </details>
+      <div id="csvWarn"></div>
+      <details class="more"><summary><b>Aperçu du fichier</b> (5 premières lignes)</summary><div class="tablewrap" style="margin-top:8px"><table id="preview"></table></div></details>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2><span class="n" id="n2">2</span> Fichier des décès</h2>
+    <div class="choice">
+      <label><input type="radio" name="src" value="remote" checked> <b>Télécharger depuis data.gouv.fr</b>
+        <span>Rien à préparer, mais plus lent : environ 5 min pour tout l'historique.</span></label>
+      <label><input type="radio" name="src" value="local"> <b>Utiliser <code>deces.txt.gz</code></b>
+        <span>Le plus rapide : environ 45 s. Fichier créé par « Mettre a jour les deces ».</span></label>
+    </div>
+    <div id="remoteSrc" style="margin-top:14px">
+      <div class="row">
+        <label class="inline">Décès survenus de <select id="yearFrom"></select></label>
+        <label class="inline">à <select id="yearTo"></select></label>
+      </div>
+      <p class="note" id="remoteSummary">Chargement du catalogue data.gouv.fr…</p>
+      <div id="remoteWarn"></div>
+    </div>
+    <div id="localSrc" class="hidden" style="margin-top:14px">
+      <div class="drop small" id="localDrop" role="button" tabindex="0"><span id="localText"><span class="big">Choisissez <code>deces.txt.gz</code></span>il se trouve dans le même dossier que cette page</span></div>
+      <input type="file" id="localInput" multiple accept=".txt,.gz" hidden>
+      <div id="localWarn"></div>
+      <details class="more"><summary>Pas encore de fichier, ou d'autres fichiers ?</summary>
+        <p class="note">Double-cliquez sur <code>Mettre a jour les deces</code>, à côté de cette page : <code>deces.txt.gz</code> apparaît dans le même dossier (10 à 20 min la première fois, 2 à 3 min ensuite). Les fichiers <code>deces-*.txt</code> de data.gouv.fr sont aussi acceptés ; évitez alors de mélanger fichiers annuels, trimestriels et mensuels d'une même année (les doublons sont fusionnés, mais le traitement est plus long).</p>
+      </details>
+    </div>
+    <details class="more opts"><summary><b>Options</b></summary>
+      <label><input type="checkbox" id="opposition" checked> <span>Exclure les décès faisant l'objet d'une opposition RGPD</span></label>
+      <label><input type="checkbox" id="legalAll" checked> <span>Comparer le nom d'usage aussi pour les hommes <span class="note">— matchID ne le compare qu'aux décès de femmes (nom marital) ; cochée, l'option rattrape les noms de naissance masculins erronés ou tronqués.</span></span></label>
+    </details>
+  </section>
+
+  <div class="actionbar" id="actionbar">
+    <div class="checks"><span class="pill" id="chkCsv">Liste</span><span class="pill" id="chkSrc">Décès</span></div>
+    <span id="runHint">Chargez d'abord un fichier CSV.</span>
+    <div class="btns">
+      <button id="stop" class="hidden">Arrêter</button>
+      <button class="primary" id="run" disabled>Lancer le croisement</button>
+    </div>
+  </div>
+
+  <section class="card hidden" id="progressBox">
+    <h2><span class="n" id="n3">3</span> Traitement</h2>
+    <div class="progress-head"><b id="stPct">0 %</b><span class="note" style="margin:0">temps restant : <b id="stEta" style="font-size:inherit">–</b></span></div>
+    <progress id="progress" max="1" value="0"></progress>
+    <div class="stats">
+      <div class="stat"><b id="stBytes">0</b><span>données lues</span></div>
+      <div class="stat"><b id="stLines">0</b><span>décès parcourus</span></div>
+      <div class="stat"><b id="stCands">0</b><span>candidats évalués</span></div>
+      <div class="stat"><b id="stFiles">0</b><span>fichiers traités</span></div>
+    </div>
+    <p class="note" id="stCurrent"></p>
+    <div id="runErr"></div>
+  </section>
+
+  <section class="card hidden" id="results">
+    <h2><span class="n done">4</span> Résultats <span class="aside"><button class="primary" id="export">Exporter le CSV enrichi</button></span></h2>
+    <div class="stats" id="resStats"></div>
+    <div class="toolbar">
+      <div class="tabs" id="view">
+        <button data-v="found" aria-pressed="true">Trouvées<i></i></button>
+        <button data-v="sure">Fiables<i></i></button>
+        <button data-v="check">À vérifier<i></i></button>
+        <button data-v="none">Sans correspondance<i></i></button>
+        <button data-v="all">Toutes<i></i></button>
+      </div>
+      <input type="search" id="search" placeholder="Rechercher un nom, un identifiant…" aria-label="Rechercher dans les résultats">
+      <label class="inline" title="Les correspondances sous ce score sont considérées comme non trouvées, à l'écran comme dans l'export.">Score minimal
+        <input type="number" id="minScore" min="0" max="1" step="0.05" value="0.3" style="width:76px"></label>
+    </div>
+    <div class="tablewrap" style="max-height:70vh"><table id="resTable"></table></div>
+    <p class="note" id="resNote"></p>
+    <p class="note">Le score (0 à 1) reprend l'algorithme de matchID, seuil d'élagage 0,3 compris. Au-dessus de 0,75, la correspondance est généralement fiable ; en dessous, elle mérite une vérification. Un score peut être abaissé quand plusieurs décès ressemblent à la personne (colonne « Autres candidats »). L'export contient toutes les lignes du fichier d'origine, quel que soit le filtre affiché.</p>
+  </section>
+</main>
+
+<script id="worker-src" type="text/plain">
+'use strict';
+// ============ Normalisation & distances (port de matchID, deces-backend/src/score.ts) ============
+const normalize = (t) => {
+  if (t === undefined || t === null) return '';
+  if (Array.isArray(t)) return t.map(normalize);
+  return String(t).normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, ' ').replace(/\s+/g, ' ').trim();
+};
+const applyRegex = (a, re) => {
+  if (typeof a === 'string') { let b = normalize(a); for (const r of re) b = b.replace(r[0], r[1]); return b; }
+  if (Array.isArray(a)) return a.map(c => applyRegex(c, re));
+  return a;
+};
+const round = (s) => Math.round((s + Number.EPSILON) * 100) / 100;
+const mean = (t) => t.length ? t.reduce((a, b) => a + b) / t.length : 0;
+
+let rowA = new Uint16Array(64), rowB = new Uint16Array(64), rowC = new Uint16Array(64);
+const ensureRows = (n) => { if (rowA.length <= n) { rowA = new Uint16Array(n * 2); rowB = new Uint16Array(n * 2); rowC = new Uint16Array(n * 2); } };
+const levenshtein = (a, b) => {
+  if (a === b) return 0;
+  const m = a.length, n = b.length;
+  if (!m) return n; if (!n) return m;
+  ensureRows(n + 1);
+  let prev = rowA, cur = rowB;
+  for (let j = 0; j <= n; j++) prev[j] = j;
+  for (let i = 1; i <= m; i++) {
+    cur[0] = i; const ca = a.charCodeAt(i - 1);
+    for (let j = 1; j <= n; j++) {
+      const cost = ca === b.charCodeAt(j - 1) ? 0 : 1;
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+    }
+    const t = prev; prev = cur; cur = t;
+  }
+  return prev[n];
+};
+// Damerau-Levenshtein (optimal string alignment), comme le paquet damlev
+const damlev = (a, b) => {
+  if (a === b) return 0;
+  const m = a.length, n = b.length;
+  if (!m) return n; if (!n) return m;
+  ensureRows(n + 1);
+  let pp = rowC, prev = rowA, cur = rowB;
+  for (let j = 0; j <= n; j++) prev[j] = j;
+  for (let i = 1; i <= m; i++) {
+    cur[0] = i;
+    for (let j = 1; j <= n; j++) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      let v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) v = Math.min(v, pp[j - 2] + 1);
+      cur[j] = v;
+    }
+    const t = pp; pp = prev; prev = cur; cur = t;
+  }
+  return prev[n];
+};
+// Soundex français (codes du paquet @jollie/soundex-fr)
+const SDX = { b: '1', p: '1', c: '2', k: '2', q: '2', d: '3', t: '3', l: '4', m: '5', n: '5', r: '6', g: '7', j: '7', x: '8', z: '8', s: '8', f: '9', v: '9' };
+const soundex = (w) => {
+  w = w.replace(/[^a-z]/g, '');
+  if (!w) return '';
+  let out = w[0], prev = SDX[w[0]] || '';
+  for (let i = 1; i < w.length && out.length < 4; i++) {
+    const c = SDX[w[i]];
+    if (c && c !== prev) out += c;
+    if (w[i] !== 'h' && w[i] !== 'w') prev = c || '';
+  }
+  return out.padEnd(4, '0');
+};
+// fuzzball : ratio fondé sur la distance d'insertion/suppression
+const indelRatio = (a, b) => {
+  const L = a.length + b.length;
+  if (!L) return 100;
+  const m = a.length, n = b.length;
+  ensureRows(n + 1);
+  let prev = rowA, cur = rowB;
+  for (let j = 0; j <= n; j++) prev[j] = 0;
+  for (let i = 1; i <= m; i++) {
+    cur[0] = 0;
+    for (let j = 1; j <= n; j++) cur[j] = a[i - 1] === b[j - 1] ? prev[j - 1] + 1 : Math.max(prev[j], cur[j - 1]);
+    const t = prev; prev = cur; cur = t;
+  }
+  return Math.round(100 * (2 * prev[n]) / L);
+};
+const fbTokens = (s) => normalize(s).split(' ').filter(Boolean);
+const tokenSortRatio = (a, b) => {
+  const ta = fbTokens(a), tb = fbTokens(b);
+  if (!ta.length || !tb.length) return 0;
+  return indelRatio(ta.sort().join(' '), tb.sort().join(' '));
+};
+const tokenSetRatio = (a, b) => {
+  const A = new Set(fbTokens(a)), B = new Set(fbTokens(b));
+  if (!A.size || !B.size) return 0;
+  const inter = [...A].filter(x => B.has(x)).sort();
+  const dA = [...A].filter(x => !B.has(x)).sort(), dB = [...B].filter(x => !A.has(x)).sort();
+  const t0 = inter.join(' ');
+  const t1 = (t0 + ' ' + dA.join(' ')).trim(), t2 = (t0 + ' ' + dB.join(' ')).trim();
+  return Math.max(indelRatio(t0, t1), indelRatio(t0, t2), indelRatio(t1, t2));
+};
+
+// ============ Constantes de scoring (identiques à score.ts) ============
+const perfectScoreThreshold = 0.75, multipleMatchPenaltyMax = 0.5, multiplePerfectScorePenalty = 0.1,
+  multipleBestScorePenalty = 0.15, secondaryCandidatePenaltyPow = 2, secondaryCandidateThreshold = 0.4,
+  multipleErrorPenalty = 0.8, tokenPlacePenalty = 0.7, blindTokenScore = 0.5, nameInversionPenalty = 0.7,
+  fuzzPenalty = 1.5, stopNamePenalty = 0.8, minNameScore = 0.1, blindNameScore = 0.5,
+  wrongLastNamePenalty = { M: 0.1, F: 0.65 }, lastNamePenalty = 1.5, minSexScore = 0.5,
+  firstNameSexPenalty = 0.65, blindSexScore = 0.99, minDateScore = 0.2, blindDateScore = 0.85,
+  uncertainDateScore = 0.95, datePenalty = 2.5, minLocationScore = 0.2, boroughLocationPenalty = 0.9,
+  minCodeScore = 0.7, minDepScore = 0.7, minNotFrCityScore = 0.65, minCityCountrySwapScore = 0.6,
+  minNotFrScore = 0.4, blindLocationScore = 0.75, boostSoundex = 1.5, pruneScore = 0.3;
+
+const levRatio = (a, b, lev) => {
+  lev = lev || levenshtein;
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  if (a.length < b.length) return levRatio(b, a, lev);
+  return round(1 - lev(a, b) / a.length);
+};
+const fuzzyRatio = (tokenA, tokenB, option) => {
+  const compare = option || levRatio;
+  if (!tokenA || !tokenB) return 0;
+  const a = normalize(tokenA), b = normalize(tokenB);
+  if (a === b) return 1;
+  let s = compare(a, b);
+  if (s === 1) return 1;
+  if (!option) s = s ** ((soundex(a) === soundex(b)) ? (1 / boostSoundex) : boostSoundex);
+  return round(s);
+};
+const fuzzballPartialTokenSortRatio = (a, b) => 0.01 * tokenSortRatio(a, b);
+const fuzzballTokenSetRatio = (a, b) => 0.01 * tokenSetRatio(a, b);
+const tokenize = (sentence, tokenizeArray) => {
+  if (typeof sentence === 'string') { const s = sentence.split(/,\s*|\s+/); return s.length === 1 ? s[0] : s; }
+  if (tokenizeArray && Array.isArray(sentence)) return sentence.map(s => tokenize(s)).flat();
+  return sentence;
+};
+const fuzzMixRatio = (a, b) => (Array.isArray(tokenize(a)) || Array.isArray(tokenize(b))) ? 0.01 * tokenSetRatio(a, b) : levRatio(a, b);
+
+const scoreReduce = (score, multiplePenalty) => {
+  if (!score) return 0;
+  if (typeof score === 'number') return round(score);
+  if (score.score) return round(score.score);
+  const r = Object.keys(score).filter(k => k !== 'explain' && score[k] !== undefined).map(k =>
+    typeof score[k] === 'number' ? round(score[k]) : (round(score[k].score) || scoreReduce(score[k], multiplePenalty)));
+  return r.length
+    ? round(r.reduce((a, b) => a * b) ** (multiplePenalty
+      ? (multipleErrorPenalty * (2 - r.filter(s => s >= perfectScoreThreshold).length / r.length)) : 1))
+    : 0;
+};
+
+const firstNameRegExp = [[/^(inconnu|spc?|sans prenom( connu)?|X+)$/, '']];
+const firstNameNorm = (name) => tokenize(applyRegex(name, firstNameRegExp), true);
+const lastNameRegExp = [[/^(mr|mme|mlle|monsieur|madame|mademoiselle)\s+/, ''], [/^(inconnu|snc?|sans nom( connu)?|X+)$/, '']];
+const lastNameNorm = (name) => applyRegex(name, lastNameRegExp);
+const stopNames = [
+  [/(^|\s)de (los|la)\s+/, '$1'], [/(^|\s)(baron|marquis|duc|vicomte|prince|chevalier)\s+/, '$1'],
+  [/(^|\s)(ait|ben|du|de|l|d|dos|del|le|el)\s+/, '$1'], [/\s+(du|de la|des|de|le|aux|de los|del|l|d)\s+/, ' '],
+  [/(^|\s)st\s+/, '$1saint '], [/\s+dit\s+.*$/, '']
+];
+const filterStopNames = (name) => applyRegex(name, stopNames);
+const firstOf = (x) => Array.isArray(x) ? x[0] : x;
+const firstNameSexMismatch = (a, b) => {
+  const fa = firstOf(firstNameNorm(a)) || '', fb = firstOf(firstNameNorm(b)) || '';
+  return /^.?(e|a)$/.test(fa.replace(fb, '')) || /^.?(e|a)$/.test(fb.replace(fa, ''));
+};
+
+const scoreToken = (tokenA, tokenB, option) => {
+  try {
+    if (!tokenA || !tokenB) return blindTokenScore;
+    if (typeof tokenA === 'string') {
+      if (typeof tokenB === 'string') return tokenA === tokenB ? 1 : fuzzyRatio(tokenA, tokenB, option);
+      return Math.max(fuzzyRatio(tokenA, tokenB[0], option),
+        tokenB.length > 1 ? tokenPlacePenalty * Math.max(...tokenB.slice(1).map(t => fuzzyRatio(tokenA, t, option))) : 0);
+    }
+    if (typeof tokenB === 'string') return scoreToken(tokenB, tokenA, option);
+    let previous = 0;
+    return mean(tokenA.filter((t, i) => i < tokenB.length).map((t, i) => {
+      const current = fuzzyRatio(t, tokenB[i], option);
+      previous = previous ? 0.5 * (previous + current) : current;
+      return previous;
+    }));
+  } catch (e) { return 0; }
+};
+
+const scoreName = (nameA, nameB, sex) => {
+  if ((!nameA.first && !nameA.last) || (!nameB.first && !nameB.last)) return blindNameScore;
+  const firstA = firstNameNorm(nameA.first), lastA = lastNameNorm(nameA.last);
+  const firstB = firstNameNorm(nameB.first), lastB = lastNameNorm(nameB.last);
+  const lastAtokens = tokenize(lastA), lastBtokens = tokenize(lastB);
+  const thisLastNamePenalty = ((Array.isArray(lastAtokens) && lastAtokens.length > 2) || (Array.isArray(lastBtokens) && lastBtokens.length > 2)) ? 1 : lastNamePenalty;
+  let firstFirstA, firstFirstB, scoreFirstALastB, fuzzScore;
+  const scoreFirst = round(scoreToken(firstA, firstB));
+  const scoreLast = round(scoreToken(lastA, lastB));
+  let score = round(Math.max(
+    scoreFirst * (scoreLast ** thisLastNamePenalty),
+    Math.max(
+      (!nameA.first || !nameB.last) ? (scoreLast ** thisLastNamePenalty) * (blindNameScore ** 2) : 0,
+      scoreFirst * wrongLastNamePenalty[sex]
+    )
+  ));
+  if (score < blindNameScore) {
+    if (((scoreFirst >= blindNameScore) || (scoreLast >= blindNameScore))
+      && (Array.isArray(lastAtokens) || Array.isArray(lastBtokens)) && (Array.isArray(firstA) || Array.isArray(firstB))) {
+      const partA = filterStopNames(`${lastA !== undefined ? lastA.toString() : ''} ${firstA !== undefined ? firstA.toString() : ''}`);
+      const partB = filterStopNames(`${lastB !== undefined ? lastB.toString() : ''} ${firstB !== undefined ? firstB.toString() : ''}`);
+      fuzzScore = round(tokenPlacePenalty * fuzzyRatio(partA, partB, fuzzballPartialTokenSortRatio) ** fuzzPenalty);
+      if (fuzzScore > blindNameScore) score = Math.max(score, fuzzScore);
+    }
+    firstFirstA = firstOf(firstA);
+    scoreFirstALastB = scoreToken(firstFirstA, lastB);
+    if (scoreFirstALastB >= blindNameScore) {
+      firstFirstB = firstOf(firstB);
+      score = Math.max(score, Math.max(minNameScore,
+        nameInversionPenalty * (scoreFirstALastB ** thisLastNamePenalty) * scoreToken(lastA, firstFirstB) ** thisLastNamePenalty));
+    }
+  }
+  const res = { score, first: scoreFirst, last: scoreLast };
+  if (fuzzScore) res.fuzz = fuzzScore;
+  if (res.score === 1) return res;
+  const lastStopA = filterStopNames(lastA), lastStopB = filterStopNames(lastB);
+  if ((lastA !== lastStopA) || (lastB !== lastStopB)) {
+    let particleScore = stopNamePenalty * round(scoreFirst * (scoreToken(lastStopA, lastStopB) ** thisLastNamePenalty));
+    if (particleScore < blindNameScore) {
+      firstFirstA = firstFirstA || firstOf(firstA);
+      scoreFirstALastB = scoreToken(firstFirstA, lastStopB);
+      if (scoreFirstALastB >= blindNameScore) {
+        firstFirstB = firstFirstB || firstOf(firstB);
+        particleScore = Math.max(particleScore, stopNamePenalty * round(nameInversionPenalty * (scoreFirstALastB ** thisLastNamePenalty) * scoreToken(lastStopB, firstFirstB) ** thisLastNamePenalty));
+      }
+    }
+    if (particleScore > res.score) { res.score = particleScore; res.particleScore = particleScore; }
+  }
+  return res;
+};
+
+// ---- Lieux (port simplifié : sans référentiel des communes ni géolocalisation) ----
+const cityRegExp = [
+  [/^\s*(lyon|marseille|paris)(\s.*|\s*\d\d*.*|.*art.*|.*arr.*)$/, '$1'], [/(^|\s)ste(\s|$)/, '$1sainte$2'],
+  [/(^|\s)st(\s|$)/, '$1saint$2'], [/^aix pce$/, 'aix provence'],
+  [/(^|\s)(de|en|les|le|la|a|aux|au|du|de la|sous|ss?|sur|l|d|des)\s/g, ' '],
+  [/(^|\s)(de|en|les|le|la|a|aux|au|du|de la|sous|ss?|sur|l|d|des)\s/g, ' '],
+  [/^x$:/, ''], [/\s+/, ' '], [/œ/, 'oe'], [/æ/, 'ae'], [/^.*inconnu.*$/, ''], [/sainte clotilde/, 'saint denis'],
+  [/berck mer/, 'berck'], [/montreuil s.* bois/, 'montreuil'], [/asnieres s.* seine/, 'asnieres'],
+  [/clichy garenne.*/, 'clichy'], [/belleville saone/, 'belleville'], [/^levallois$/, 'levallois perret'],
+  [/'\s$/, ''], [/^\s*/, '']
+];
+const cityNorm = (c) => applyRegex(c, cityRegExp);
+const boroughRegExp = [[/^\D*0*([1-9]+0?)\D*$/, '$1']];
+const extractboroughNumber = (city) => { const b = applyRegex(city, boroughRegExp); return b !== normalize(city) ? b : undefined; };
+const scoreCity = (cityA, cityB) => {
+  const a = cityNorm(cityA), b = cityNorm(cityB);
+  const score = fuzzyRatio(a, b, fuzzMixRatio);
+  if (score === 1 && b === 'paris') {
+    const boroughA = extractboroughNumber(cityA);
+    if (boroughA && boroughA !== extractboroughNumber(cityB)) return boroughLocationPenalty;
+  }
+  return score;
+};
+const scoreLocationCode = (codeA, codeB) => {
+  if (codeA.length === 4) codeA = `0${codeA}`;
+  if (codeA === codeB) return 1;
+  const depA = codeA.substring(0, 2), depB = codeB.substring(0, 2);
+  if (['91', '92', '93', '94', '99'].includes(depB) && codeB.substring(2, 5) === '352') {
+    return (['91', '92', '93', '94'].includes(depA) || codeA.substring(2, 5) === '352') ? round(blindLocationScore ** 0.5) : minCodeScore;
+  }
+  if ((depA === '98' && depB === '99') || (depA === '99' && depB === '98')) return blindLocationScore;
+  if (depA === depB) return depA === '99' ? blindLocationScore : round(blindLocationScore ** 0.5);
+  return minCodeScore;
+};
+const depCodeRexExp = [[/^0?2[ab]$/, '20'], [/^0*([1-9]+0?)$/, '$1'], [/^(\D*|99|0)$/, '']];
+const scoreDepCode = (depA, depB, sameCity) => {
+  const a = applyRegex(depA, depCodeRexExp), b = applyRegex(depB, depCodeRexExp);
+  if (!a || !b) return undefined;
+  if (a === b) return 1;
+  const idf = ['91', '92', '93', '94', '95'], pr = ['78', '75'];
+  if ((pr.includes(b) && idf.includes(a)) || (pr.includes(a) && idf.includes(b))) {
+    if (sameCity === true) return 1;
+    return sameCity === undefined ? round((3 + minDepScore) / 4) : minDepScore;
+  }
+  return a === '97' ? round((3 + minDepScore) / 4) : minDepScore;
+};
+const countryRegExp = [
+  [/(^|\s)(de|en|les|le|la|a|aux|au|du|de la|s|sous|sur|l|d|des)\s/g, ' '], [/hollande/, 'pays-bas'],
+  [/(angleterre|grande bretagne)/, 'royaume-uni'], [/(vietnam)/, 'viet nam']
+];
+const countryNorm = (c) => applyRegex(c, countryRegExp);
+const scoreCountry = (countryA, countryB) => {
+  const a = countryNorm(countryA);
+  if (typeof countryB === 'string') return fuzzyRatio(a, countryNorm(countryB), fuzzballTokenSetRatio);
+  return Math.max(...countryB.map(c => fuzzyRatio(a, countryNorm(c), fuzzballTokenSetRatio)), fuzzballTokenSetRatio(a, countryB.join(' ')));
+};
+const scoreLocation = (locA, locB) => {
+  const score = {};
+  if (locA.code && locB.code) score.code = scoreLocationCode(locA.code, locB.code);
+  if (locB.countryCode === 'FRA') {
+    if (normalize(locA.country)) {
+      score.country = scoreCountry(locA.country, tokenize(locB.country));
+      if ((score.code >= round(blindLocationScore ** 0.5)) && (score.country < perfectScoreThreshold)) score.country = round(blindLocationScore ** 0.5);
+    }
+    if (normalize(locA.city) && locB.city) {
+      score.city = scoreCity(locA.city, locB.city);
+      if (score.code === 1 && score.city < perfectScoreThreshold) score.city = round(blindLocationScore ** 0.5);
+    }
+    if (normalize(locA.departmentCode) && locB.departmentCode) {
+      const sDep = scoreDepCode(locA.departmentCode, locB.departmentCode,
+        (score.city && score.city >= perfectScoreThreshold) || (score.code && score.code >= perfectScoreThreshold));
+      if (sDep) {
+        score.department = sDep;
+        if (score.code >= perfectScoreThreshold && score.department < perfectScoreThreshold) score.department = blindLocationScore ** 0.5;
+      } else if (locA.departmentCode === '99') {
+        if (score.country < blindLocationScore) score.country = minLocationScore;
+        else score.department = minDepScore;
+      }
+    }
+    score.score = ((score.country && score.country < 1) || score.code || score.city || score.department)
+      ? Math.max(minLocationScore, scoreReduce(score)) : blindLocationScore;
+  } else {
+    if (normalize(locA.country)) {
+      score.country = scoreCountry(locA.country, tokenize(locB.country));
+    } else if (normalize(locA.city)) {
+      const sCountry = scoreCountry(locA.city, tokenize(locB.country));
+      if (sCountry > minCityCountrySwapScore && (score.country ? sCountry > score.country : true)) score.country = sCountry ** 0.3;
+    } else if (!score.code) {
+      score.country = blindLocationScore;
+    }
+    if (normalize(locA.city) && locB.city) {
+      const sCity = scoreCity(locA.city, locB.city);
+      score.city = score.country >= perfectScoreThreshold ? Math.max(minNotFrCityScore, sCity) : sCity;
+    }
+    score.score = Math.max(minNotFrScore, scoreReduce(score));
+  }
+  return score;
+};
+
+// ---- Dates ----
+const parseYMD = (s) => new Date(+s.substring(0, 4), +s.substring(4, 6) - 1, +s.substring(6, 8));
+const scoreDateRaw = (a, b, foreign) => {
+  if (/^00000000$/.test(b) || !b || !a) return blindDateScore;
+  if (a.length === 4) { // année seule : équivalent d'un intervalle AAAA0101-AAAA1231
+    return b.startsWith(a) ? uncertainDateScore : (/(^0000|0000$)/.test(b) ? uncertainDateScore : minDateScore);
+  }
+  if (a === b) return 1;
+  if (b.startsWith('0000')) return round(uncertainDateScore * levRatio(a.substring(4, 8), b.substring(4, 8), damlev) ** 2);
+  if (b.endsWith('0000')) return round(uncertainDateScore * levRatio(a.substring(0, 4), b.substring(0, 4), damlev) ** 2);
+  if (b.endsWith('0101') || a.endsWith('0101')) {
+    return round((foreign && b.substring(0, 4) < '1990' ? uncertainDateScore : uncertainDateScore ** 2) *
+      levRatio(a.substring(0, 4), b.substring(0, 4), damlev) ** 2);
+  }
+  const levenshteinScore = levRatio(a, b, damlev);
+  const currentUncertainScore = round((uncertainDateScore ** 2) * (a.substring(0, 6) === b.substring(0, 6) ? 1 : 0));
+  const oldDateScore = round((1 - (((parseYMD(a).getTime() - parseYMD(b).getTime()) / 31536000000) ** 2) ** 0.2)) || 0;
+  return Math.max(levenshteinScore, currentUncertainScore, oldDateScore);
+};
+const scoreDate = (a, b, foreign) => (b === '00000000' || !b || !a)
+  ? blindDateScore : 0.01 * Math.round((scoreDateRaw(a, b, foreign) ** datePenalty) * 100);
+const scoreSex = (a, b) => (a && b) ? (a === b ? 1 : minSexScore) : blindSexScore;
+
+// Équivalent de ScoreResult
+const scorePair = (A, B) => {
+  const s = {};
+  if (A.birthDate) s.birthDate = scoreDate(A.birthDate, B.birthDate, B.birthLoc.countryCode !== 'FRA');
+  if (A.first || A.last) {
+    if (pruneScore < scoreReduce(s, true) || !s.birthDate) {
+      // nom d'usage : comparé en plus du nom de naissance pour les femmes, comme dans score.ts
+      const last = (A.legal && (B.sex === 'F' || A.legalAllSexes)) ? [A.last, A.legal] : A.last;
+      s.name = scoreName({ first: A.first, last }, { first: B.first, last: B.last }, B.sex === 'F' ? 'F' : 'M');
+    } else s.score = 0;
+  }
+  if (A.sex) {
+    if (pruneScore < scoreReduce(s, true)) s.sex = scoreSex(A.sex, B.sex); else s.score = 0;
+  } else if (A.first && firstNameSexMismatch(A.first, B.first)) {
+    s.sex = firstNameSexPenalty;
+  }
+  if (pruneScore < scoreReduce(s, true)) s.birthLocation = scoreLocation(A.birthLoc, B.birthLoc); else s.score = 0;
+  if (!s.score) s.score = scoreReduce(s, true);
+  return s;
+};
+
+// Équivalent de scoreResults (pénalités de correspondances multiples), candidateNumber = 1
+const finalizeCandidates = (A, cands) => {
+  const meaningArgs = ((A.last || A.first) ? 1 : 0) + (A.birthDate ? 1 : 0) +
+    ((A.birthLoc.city || A.birthLoc.code || A.birthLoc.country || A.birthLoc.departmentCode) ? 1 : 0);
+  let maxScore = 0, perfectScoreNumber = 0, perfectNameScore = false, bestScoreNumber = 0, filtered = 0;
+  let res = cands.map(c => {
+    const sc = c.scores;
+    const perfect = ((sc.name && sc.name.score >= perfectScoreThreshold) ? 1 : 0) +
+      ((sc.birthLocation && sc.birthLocation.score >= perfectScoreThreshold) ? 1 : 0);
+    sc.score = round(scoreReduce(sc, true) ** (meaningArgs / (0.5 * perfect + Object.keys(sc).length || 1)));
+    c.score = sc.score;
+    if (c.score > maxScore) maxScore = c.score;
+    if (c.score >= perfectScoreThreshold) perfectScoreNumber++;
+    if (c.rec.sex === 'F' && sc.name && sc.name.score > wrongLastNamePenalty.F) perfectNameScore = true;
+    return c;
+  }).filter(c => c.score >= pruneScore).map(c => {
+    if (c.score === maxScore) bestScoreNumber++;
+    if (c.rec.sex === 'M' || !perfectNameScore || (c.scores.name && c.scores.name.score > wrongLastNamePenalty.F)) filtered++;
+    return c;
+  }).sort((a, b) => b.score - a.score).map(c => {
+    if (perfectNameScore && filtered && c.scores.name && c.scores.name.score <= wrongLastNamePenalty.F) c.score = 0;
+    if (c.score > 0) {
+      if (filtered > 1) {
+        const pen = Math.max(multipleMatchPenaltyMax, perfectScoreNumber
+          ? (1 - multiplePerfectScorePenalty * (perfectScoreNumber - 1 + (filtered - perfectScoreNumber)))
+          : (1 - multipleBestScorePenalty * (bestScoreNumber - 1 + (filtered - bestScoreNumber))));
+        const pow = c.score === maxScore ? 1
+          : secondaryCandidatePenaltyPow + (c.score >= perfectScoreThreshold ? 1 : filtered - (perfectScoreNumber || bestScoreNumber));
+        c.score = round(pen * c.score ** pow);
+      }
+      if (c.score < maxScore && c.score < secondaryCandidateThreshold) c.score = 0;
+    }
+    return c;
+  }).filter(c => c.score >= pruneScore);
+  return { best: res[0] || null, alternatives: Math.max(0, res.length - 1) };
+};
+
+// ============ Lecture des fichiers INSEE ============
+// Format à largeur fixe : nom*prénoms/ (80) | sexe (1) | date naiss. (8) | code lieu naiss. (5)
+// | commune naiss. (30) | pays naiss. (30) | date décès (8) | code lieu décès (5) | n° acte (9)
+const keyLetters = (s) => {
+  if (/[^A-Za-z]/.test(s)) s = s.normalize('NFKD').replace(/[^A-Za-z]/g, '');
+  return s.toLowerCase();
+};
+const actNorm = (s) => s.trim().replace(/^0+/, '');
+
+let persons = [], byDate = new Map(), byName = new Map(), byYear = new Map(), topK = [], seenLine = null, oppositions = null;
+let stats = { bytes: 0, totalBytes: 0, lines: 0, cands: 0, filesDone: 0, current: new Set(), lastDeath: '' };
+let stopped = false, controllers = [];
+// taille de la page de résultats Elasticsearch en traitement par lot (RequestInput.size par défaut)
+const KEEP = 20;
+
+const addKey = (map, k, i) => { if (!k) return; let l = map.get(k); if (!l) map.set(k, l = []); if (!l.includes(i)) l.push(i); };
+const words = (s) => normalize(s).split(' ').filter(Boolean);
+
+// Le blocage ci-dessous ne fait que réduire le volume : chaque candidat passe ensuite par esCandidate(),
+// qui reproduit la requête Elasticsearch du traitement par lot (buildAdaptativeBlockMatch dans matchID,
+// deces-backend/src/buildRequest.ts), afin que les pénalités de correspondances multiples restent fidèles.
+const buildIndex = () => {
+  byDate = new Map(); byName = new Map(); byYear = new Map();
+  persons.forEach((p, i) => {
+    p._lastTokens = words(p.last);
+    p._tokens = [...p._lastTokens, ...words(p.first)];
+    p._nomTokens = [...p._lastTokens, ...words(p.legal)];
+    const year = p.birthDate ? p.birthDate.substring(0, 4) : '';
+    if (p.birthDate && p.birthDate.length === 8) addKey(byDate, p.birthDate, i);
+    const first = keyLetters(words(p.first)[0] || '');
+    const lasts = p._lastTokens.map(keyLetters).filter(Boolean);
+    const legals = words(p.legal).map(keyLetters).filter(Boolean);
+    if (lasts[0] && first) { addKey(byName, lasts[0] + '|' + first, i); addKey(byName, first + '|' + lasts[0], i); }
+    if (legals[0] && first) addKey(byName, legals[0] + '|' + first, i);
+    [...lasts, ...legals].forEach((t, k) => {
+      if (k > 0 && t.length > 2 && first) addKey(byName, t + '|' + first, i);
+      if (year) addKey(byYear, t + '|' + year, i);
+    });
+  });
+  topK = persons.map(() => []);
+  seenLine = new Int32Array(persons.length).fill(-1);
+};
+
+// fuzziness "auto" d'Elasticsearch : 0 modification jusqu'à 2 caractères, 1 jusqu'à 5, 2 au-delà
+const esFuzzyMatch = (q, t) => {
+  if (q === t) return true;
+  const max = q.length <= 2 ? 0 : q.length <= 5 ? 1 : 2;
+  return max > 0 && Math.abs(q.length - t.length) <= max && damlev(q, t) <= max;
+};
+const esCandidate = (p, rec) => {
+  if (!rec._tokens) { rec._lastTokens = words(rec.last); rec._tokens = [...rec._lastTokens, ...words(rec.first)]; }
+  // must : PRENOMS_NOM flou (au moins un mot en commun, opérateur OR)
+  if (!p._tokens.some(q => rec._tokens.some(t => esFuzzyMatch(q, t)))) return false;
+  const full = p.birthDate && p.birthDate.length === 8;
+  if (p.birthDate) {
+    // must : date de naissance à une modification près ou même année (intervalle si année seule)
+    if (!rec.birthDate.startsWith(p.birthDate.substring(0, 4)) && !(full && damlev(p.birthDate, rec.birthDate) <= 1)) return false;
+  }
+  // should (minimum 1) : NOM exact (nom ou nom d'usage) ou date de naissance exacte
+  return p._nomTokens.some(q => rec._lastTokens.includes(q)) || (full && p.birthDate === rec.birthDate);
+};
+
+const parseRecord = (l, star, slash) => {
+  const last = l.substring(0, star).trim();
+  const first = l.substring(star + 1, slash > star ? slash : 80).trim();
+  const birthCode = l.substring(89, 94).trim();
+  const country = l.substring(124, 154).trim();
+  const foreign = birthCode.startsWith('99') || !!country;
+  return {
+    last, first, sex: l[80] === '2' ? 'F' : 'M',
+    birthDate: l.substring(81, 89),
+    birthLoc: {
+      code: birthCode, city: l.substring(94, 124).trim(),
+      country: country || 'France', countryCode: foreign ? 'XXX' : 'FRA',
+      departmentCode: /^9[78]/.test(birthCode) ? birthCode.substring(0, 3) : birthCode.substring(0, 2)
+    },
+    deathDate: l.substring(154, 162), deathCode: l.substring(162, 167).trim(), act: l.substring(167, 176).trim()
+  };
+};
+
+let rec = null, recLine = -1;
+const considerLine = (l, lineNo, hits) => {
+  for (const i of hits) {
+    if (seenLine[i] === lineNo) continue;
+    seenLine[i] = lineNo;
+    if (recLine !== lineNo) {
+      recLine = lineNo;
+      const star = l.indexOf('*');
+      rec = parseRecord(l, star < 0 ? 80 : star, l.indexOf('/'));
+      if (oppositions && oppositions.has(`${rec.deathDate}|${rec.deathCode}|${actNorm(rec.act)}`)) rec = null;
+    }
+    if (!rec) return;
+    if (!esCandidate(persons[i], rec)) continue;
+    stats.cands++;
+    const scores = scorePair(persons[i], rec);
+    const raw = scores.score;
+    if (!(raw >= pruneScore)) continue;
+    const list = topK[i];
+    const id = `${rec.deathDate}|${rec.deathCode}|${rec.act}|${rec.birthDate}`;
+    if (list.some(c => c.id === id)) continue;
+    if (list.length < KEEP) list.push({ id, rec, scores, raw });
+    else {
+      let minI = 0; for (let k = 1; k < list.length; k++) if (list[k].raw < list[minI].raw) minI = k;
+      if (raw > list[minI].raw) list[minI] = { id, rec, scores, raw };
+    }
+  }
+};
+
+let globalLine = 0;
+const processLine = (l) => {
+  if (l.length < 162) return;
+  stats.lines++;
+  const lineNo = globalLine++;
+  const deathDate = l.substring(154, 162);
+  if (deathDate > stats.lastDeath && /^\d{8}$/.test(deathDate)) stats.lastDeath = deathDate;
+  const d = byDate.get(l.substring(81, 89));
+  if (d) considerLine(l, lineNo, d);
+  if (!byName.size && !byYear.size) return;
+  const star = l.indexOf('*');
+  if (star <= 0) return;
+  const lasts = l.substring(0, star).split(/[ \-']+/);
+  if (byName.size) {
+    const slash = l.indexOf('/', star);
+    const first = keyLetters(l.substring(star + 1, slash > star ? slash : 80).trim().split(/[ \-']/)[0]);
+    const n = byName.get(keyLetters(lasts[0]) + '|' + first);
+    if (n) considerLine(l, lineNo, n);
+  }
+  if (byYear.size) {
+    const year = l.substring(81, 85);
+    for (const t of lasts) {
+      if (!t) continue;
+      const y = byYear.get(keyLetters(t) + '|' + year);
+      if (y) considerLine(l, lineNo, y);
+    }
+  }
+};
+
+const openSource = async (src, signal, onBytes) => {
+  if (src.url) {
+    const r = await fetch(src.url, { signal });
+    if (!r.ok) throw new Error(`${src.name} : HTTP ${r.status}`);
+    return { body: r.body }; // gzip de transport décompressé par le navigateur
+  }
+  if (!/\.gz$/i.test(src.file.name)) return { body: src.file.stream() };
+  // fichier compressé : la progression suit les octets lus sur le disque, pas les octets décompressés
+  const counter = new TransformStream({ transform(chunk, ctl) { onBytes(chunk.length); ctl.enqueue(chunk); } });
+  return { body: src.file.stream().pipeThrough(counter).pipeThrough(new DecompressionStream('gzip')), counted: true };
+};
+
+const processSource = async (src) => {
+  const ctrl = new AbortController(); controllers.push(ctrl);
+  stats.current.add(src.name);
+  let rest = '', fileBytes = 0;
+  const linesBefore = stats.lines;
+  try {
+    const { body, counted } = await openSource(src, ctrl.signal, (n) => { fileBytes += n; stats.bytes += n; });
+    const reader = body.getReader();
+    const dec = new TextDecoder('utf-8');
+    while (true) {
+      const { done, value } = await reader.read();
+      if (stopped) { ctrl.abort(); return; }
+      if (done) break;
+      if (!counted) { fileBytes += value.length; stats.bytes += value.length; }
+      const text = rest + dec.decode(value, { stream: true });
+      const lines = text.split('\n');
+      rest = lines.pop();
+      for (const l of lines) processLine(l);
+    }
+    rest += dec.decode();
+  } catch (err) {
+    // le fichier sera relu en entier : les candidats déjà vus sont dédoublonnés, on annule les compteurs
+    stats.bytes -= fileBytes; stats.lines = linesBefore;
+    stats.current.delete(src.name);
+    throw err;
+  }
+  if (rest) processLine(rest);
+  // ajuste le total si la taille annoncée était approximative
+  if (src.size && fileBytes !== src.size) stats.totalBytes += fileBytes - src.size;
+  stats.current.delete(src.name);
+  stats.filesDone++;
+};
+
+const loadOppositions = async (url) => {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`oppositions : HTTP ${r.status}`);
+  const txt = await r.text();
+  const set = new Set();
+  txt.split(/\r?\n/).slice(1).forEach(l => {
+    const [d, c, a] = l.split(';');
+    if (d && c && a) set.add(`${d.trim()}|${c.trim()}|${actNorm(a)}`);
+  });
+  return set;
+};
+
+const postProgress = () => postMessage({
+  type: 'progress', bytes: stats.bytes, totalBytes: stats.totalBytes, lines: stats.lines,
+  cands: stats.cands, filesDone: stats.filesDone, current: [...stats.current]
+});
+
+self.onmessage = async (e) => {
+  const msg = e.data;
+  if (msg.type === 'stop') { stopped = true; controllers.forEach(c => c.abort()); return; }
+  if (msg.type !== 'start') return;
+  persons = msg.persons;
+  buildIndex();
+  stats.totalBytes = msg.sources.reduce((a, s) => a + (s.size || 0), 0);
+  const timer = setInterval(postProgress, 300);
+  try {
+    if (msg.oppositionUrl) {
+      try { oppositions = await loadOppositions(msg.oppositionUrl); postMessage({ type: 'info', oppositions: oppositions.size }); }
+      catch (err) { postMessage({ type: 'warn', message: `Fichier des oppositions indisponible (${err.message}), aucune exclusion appliquée.` }); }
+    }
+    const queue = msg.sources.slice();
+    const workers = Array.from({ length: Math.min(msg.concurrency || 3, queue.length) }, async () => {
+      while (queue.length && !stopped) {
+        const src = queue.shift();
+        let attempt = 0;
+        while (true) {
+          try { await processSource(src); break; }
+          catch (err) {
+            if (stopped) return;
+            if (++attempt > 2) throw new Error(`${src.name} : ${err.message}`);
+            await new Promise(r => setTimeout(r, 2000 * attempt));
+          }
+        }
+      }
+    });
+    await Promise.all(workers);
+    clearInterval(timer); postProgress();
+    const results = persons.map((p, i) => finalizeCandidates(p, topK[i]));
+    postMessage({ type: 'done', stopped, lastDeath: stats.lastDeath, results: results.map(r => r.best ? { score: r.best.score, rec: r.best.rec, alternatives: r.alternatives } : null) });
+  } catch (err) {
+    clearInterval(timer);
+    postMessage({ type: 'error', message: err.message || String(err) });
+  }
+};
+</script>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const fmtInt = (n) => n.toLocaleString('fr-FR');
+const fmtBytes = (b) => b >= 1e9 ? (b / 1e9).toLocaleString('fr-FR', { maximumFractionDigits: 2 }) + ' Go'
+  : (b / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 0 }) + ' Mo';
+const fmtDur = (s) => !isFinite(s) ? '–' : s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.round(s / 60)} min` : `${(s / 3600).toFixed(1)} h`;
+const normHeader = (s) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const ymdToFr = (d) => (!d || /^0+$/.test(d)) ? '' : `${d.slice(6, 8)}/${d.slice(4, 6)}/${d.slice(0, 4)}`;
+const BASE_TITLE = document.title;
+
+let csv = null; // { fields, rows, delimiter, name }
+let catalog = null; // { files: [{title, url, size, year, kind, n}], opposition }
+let worker = null, running = false, startTime = 0, results = null, personsRun = null, lastDeath = '', runDuration = 0;
+let view = 'found';
+
+// ---------- Dépôt de fichiers (n'importe où sur la page) ----------
+// Un fichier .gz ou deces-*.txt va au fichier des décès, tout autre fichier à la liste de personnes.
+const isDeathFile = (f) => /\.gz$/i.test(f.name) || /^deces[-_.]/i.test(f.name);
+const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+let dragDepth = 0;
+window.addEventListener('dragenter', (e) => { if (hasFiles(e)) { dragDepth++; document.body.classList.add('dragging'); } });
+window.addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; document.body.classList.remove('dragging'); } });
+window.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+window.addEventListener('drop', (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault(); dragDepth = 0; document.body.classList.remove('dragging');
+  const files = [...e.dataTransfer.files];
+  const death = files.filter(isDeathFile), other = files.filter(f => !isDeathFile(f));
+  if (other[0]) loadCsv(other[0]);
+  if (death.length) setLocalFiles(death);
+});
+const pickOnClick = (zone, input) => {
+  zone.addEventListener('click', () => input.click());
+  zone.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+};
+pickOnClick($('drop'), $('csvInput'));
+pickOnClick($('localDrop'), $('localInput'));
+
+// ---------- 1. CSV ----------
+const FIELDS = [
+  { key: 'last', main: true, label: 'Nom de naissance', re: /^(nom|lastname|last name|nom de famille|nom naissance|nom de naissance|nom patronymique|surname|family name)$|^nom\b(?!.*(prenom|usage|usuel|marital|epou))/ },
+  { key: 'legal', main: true, label: "Nom d'usage", opt: true, re: /usage|usuel|marital|epou|legal ?name|married/ },
+  { key: 'first', main: true, label: 'Prénom(s)', re: /prenom|firstname|first name|given/ },
+  { key: 'birthDate', main: true, label: 'Date de naissance', re: /date.*naiss|birth ?date|^naissance$|^dob$|^ddn$|date of birth/ },
+  { key: 'sex', label: 'Sexe', re: /^(sexe|sex|genre|gender|civilite)$/ },
+  { key: 'city', label: 'Commune de naissance', re: /(commune|ville|lieu|city).*(naiss|birth)|birth ?city|^lieu de naissance$/ },
+  { key: 'code', label: 'Code INSEE de naissance', re: /(code|insee).*(naiss|birth)|birth ?location ?code/ },
+  { key: 'dep', label: 'Département de naissance', re: /dep.*(naiss|birth)|birth ?department/ },
+  { key: 'country', label: 'Pays de naissance', re: /pays|country/ },
+  { key: 'id', label: 'Identifiant', re: /^(id|identifiant|ref|reference)$|dossier|matricule|^n(o|um|umero)?\b/ }
+];
+
+$('csvInput').addEventListener('change', (e) => { if (e.target.files[0]) loadCsv(e.target.files[0]); });
+
+async function loadCsv(file) {
+  if (running) return; // les résultats en cours se rapportent à la liste actuelle
+  // UTF-8 si le contenu est valide, sinon Windows-1252 (export Excel courant)
+  const buf = await file.arrayBuffer();
+  let text, encoding = 'UTF-8';
+  try { text = new TextDecoder('utf-8', { fatal: true }).decode(buf); }
+  catch (e) { text = new TextDecoder('windows-1252').decode(buf); encoding = 'Windows-1252'; }
+  text = text.replace(/^\uFEFF/, '');
+  const delimiter = guessDelimiter(text);
+  const table = parseCsv(text, delimiter).filter(r => r.some(v => v.trim() !== ''));
+  $('csvInput').value = ''; // permet de recharger le même fichier après modification
+  if (table.length < 2) {
+    $('csvWarn').innerHTML = `<div class="err">Lecture impossible de « ${escapeHtml(file.name)} » : le fichier ne contient pas de ligne de données sous l'en-tête.</div>`;
+    if (!csv) $('csvInfo').classList.remove('hidden');
+    return;
+  }
+  // en-têtes uniques et non vides, pour servir de clés
+  const seen = {};
+  const fields = table[0].map((h, k) => {
+    let name = h.trim() || `colonne ${k + 1}`;
+    if (seen[name]) name = `${name} (${++seen[name]})`; else seen[name] = 1;
+    return name;
+  });
+  const rows = table.slice(1).map(r => Object.fromEntries(fields.map((h, k) => [h, r[k] ?? ''])));
+  csv = { fields, rows, delimiter, name: file.name };
+  results = null; $('results').classList.add('hidden'); $('progressBox').classList.add('hidden');
+  $('drop').classList.add('loaded');
+  $('dropText').innerHTML = `<span class="big">📄 ${escapeHtml(file.name)}</span>${fmtInt(rows.length)} personne(s) · <span class="change">changer de fichier</span>`;
+  $('csvWarn').innerHTML = '';
+  renderMapping();
+  $('csvSummary').textContent = `${fmtInt(rows.length)} lignes, ${fields.length} colonnes (séparateur « ${delimiter === '\t' ? 'tabulation' : delimiter} », encodage ${encoding}). Vérifiez les colonnes reconnues ; les cases vertes ont été détectées automatiquement.`;
+  $('csvInfo').classList.remove('hidden');
+  renderPreview();
+  updateRunState();
+}
+
+// Lecture CSV (RFC 4180) : champs entre guillemets, guillemets doublés, retours à la ligne dans un champ
+function parseCsv(text, d) {
+  const rows = [];
+  let row = [], field = '', quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c !== '"') field += c;
+      else if (text[i + 1] === '"') { field += '"'; i++; }
+      else quoted = false;
+    } else if (c === '"' && field === '') quoted = true;
+    else if (c === d) { row.push(field); field = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[i + 1] === '\n') i++;
+      row.push(field); rows.push(row); row = []; field = '';
+    } else field += c;
+  }
+  if (field !== '' || row.length) { row.push(field); rows.push(row); }
+  return rows;
+}
+// Séparateur : celui qui découpe les premières lignes en un nombre de colonnes constant et maximal
+function guessDelimiter(text) {
+  const sample = text.split(/\r?\n/).filter(l => l.trim()).slice(0, 20);
+  let best = ',', bestScore = 0;
+  for (const d of [';', ',', '\t', '|']) {
+    const counts = sample.map(l => parseCsv(l, d)[0].length);
+    if (counts[0] < 2) continue;
+    const score = counts.filter(n => n === counts[0]).length * 1000 + counts[0];
+    if (score > bestScore) { bestScore = score; best = d; }
+  }
+  return best;
+}
+// Écriture CSV : guillemets seulement quand le champ l'exige
+const csvField = (v, d) => {
+  v = String(v ?? '');
+  return (v.includes(d) || /["\r\n]/.test(v)) ? `"${v.replace(/"/g, '""')}"` : v;
+};
+const toCsv = (fields, data, d) => [fields, ...data].map(r => r.map(v => csvField(v, d)).join(d)).join('\r\n');
+
+function renderMapping() {
+  const used = new Set();
+  let extraFound = 0;
+  const dateFormatField = $('dateFormatField');
+  dateFormatField.remove(); // replacé après les champs principaux, sous la date de naissance
+  $('mapping').innerHTML = ''; $('mappingExtra').innerHTML = '';
+  for (const f of FIELDS) {
+    const guess = csv.fields.find(h => !used.has(h) && f.re.test(normHeader(h)));
+    if (guess) { used.add(guess); if (!f.main) extraFound++; }
+    const lab = document.createElement('label'); lab.className = 'f';
+    lab.innerHTML = `<span>${f.label}${f.opt ? ' <span class="opt">(facultatif)</span>' : ''}</span>`;
+    const sel = document.createElement('select'); sel.id = 'map_' + f.key;
+    sel.innerHTML = '<option value="">— aucune —</option>' + csv.fields.map(h => `<option${h === guess ? ' selected' : ''}>${escapeHtml(h)}</option>`).join('');
+    sel.addEventListener('change', updateRunState);
+    const ex = document.createElement('span'); ex.className = 'ex'; ex.id = 'ex_' + f.key;
+    lab.append(sel, ex);
+    $(f.main ? 'mapping' : 'mappingExtra').appendChild(lab);
+  }
+  $('mapping').appendChild(dateFormatField);
+  $('extraCount').textContent = extraFound ? `${extraFound} détectée(s)` : 'aucune détectée';
+  $('extraFields').open = extraFound > 0;
+}
+function renderPreview() {
+  const rows = csv.rows.slice(0, 5);
+  $('preview').innerHTML = '<tr>' + csv.fields.map(h => `<th>${escapeHtml(h)}</th>`).join('') + '</tr>' +
+    rows.map(r => '<tr>' + csv.fields.map(h => `<td>${escapeHtml(r[h] ?? '')}</td>`).join('') + '</tr>').join('');
+}
+function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+const mapped = (k) => $('map_' + k) ? $('map_' + k).value : '';
+
+function parseDate(v, fmt) {
+  v = (v || '').trim();
+  if (!v) return '';
+  let m;
+  const pad = (x) => String(x).padStart(2, '0');
+  if (fmt === 'compact' || ((fmt === 'auto') && /^\d{8}$/.test(v))) return /^\d{8}$/.test(v) ? v : '';
+  if ((m = v.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/))) return `${m[1]}${pad(m[2])}${pad(m[3])}`;
+  if ((m = v.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/))) {
+    return fmt === 'mdy' ? `${m[3]}${pad(m[1])}${pad(m[2])}` : `${m[3]}${pad(m[2])}${pad(m[1])}`;
+  }
+  if ((m = v.match(/^(\d{1,2})[-\/.](\d{4})$/))) return `${m[2]}${pad(m[1])}00`;
+  if (/^\d{4}$/.test(v)) return v;
+  return null; // invalide
+}
+// Date telle que la page la comprend, pour que l'utilisateur vérifie le format : « 6 janvier 1950 »
+const dateInWords = (d) => {
+  if (d.length === 4 || d.endsWith('00')) return `année ${d.slice(0, 4)}`;
+  const dt = new Date(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8));
+  return dt.getMonth() !== +d.slice(4, 6) - 1 ? null : dt.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
+};
+const parseSex = (v) => {
+  v = normHeader(v || '');
+  if (/^(m|h|1|homme|masculin|male|mr|monsieur)$/.test(v)) return 'M';
+  if (/^(f|2|femme|feminin|female|mme|madame|mlle|mademoiselle)$/.test(v)) return 'F';
+  return '';
+};
+
+function buildPersons() {
+  const fmt = $('dateFormat').value;
+  let badDates = 0;
+  const legalAll = $('legalAll').checked;
+  const persons = csv.rows.map(r => {
+    const get = (k) => mapped(k) ? (r[mapped(k)] ?? '').toString().trim() : '';
+    let bd = parseDate(get('birthDate'), fmt);
+    if (bd === null) { badDates++; bd = ''; }
+    // date JJ/MM inconnue (mois 00) : on ne garde que l'année
+    if (bd && bd.length === 8 && bd.endsWith('00')) bd = bd.slice(0, 4);
+    return {
+      last: get('last') || get('legal'), legal: get('last') ? get('legal') : '', legalAllSexes: legalAll, first: get('first'), birthDate: bd, sex: parseSex(get('sex')),
+      birthLoc: { city: get('city'), code: get('code'), departmentCode: get('dep'), country: get('country') }
+    };
+  });
+  return { persons, badDates };
+}
+
+// Sous chaque liste déroulante, un exemple tiré du fichier pour vérifier la colonne choisie
+function renderExamples() {
+  for (const f of FIELDS) {
+    const sel = $('map_' + f.key), ex = $('ex_' + f.key);
+    sel.classList.toggle('set', !!sel.value);
+    ex.classList.remove('bad');
+    const sample = sel.value ? (csv.rows.find(r => String(r[sel.value] ?? '').trim()) || {})[sel.value] : '';
+    ex.textContent = sample ? `ex. : ${String(sample).trim()}` : '';
+    ex.title = ex.textContent;
+  }
+  const raw = mapped('birthDate') ? String((csv.rows.find(r => String(r[mapped('birthDate')] ?? '').trim()) || {})[mapped('birthDate')] ?? '').trim() : '';
+  const d = raw ? parseDate(raw, $('dateFormat').value) : '';
+  const words = d ? dateInWords(d) : null;
+  $('ex_dateFormat').textContent = !raw ? '' : words ? `${raw} → ${words}` : `${raw} → illisible avec ce format`;
+  $('ex_dateFormat').classList.toggle('bad', !!raw && !words);
+}
+
+function updateRunState() {
+  const ok = csv && (mapped('last') || mapped('first'));
+  const srcOk = sourceMode() === 'remote' ? selectedRemote().length > 0 : $('localInput').files.length > 0;
+  $('run').disabled = !(ok && srcOk) || running;
+  $('n1').classList.toggle('done', !!ok);
+  $('n2').classList.toggle('done', srcOk);
+  $('chkCsv').classList.toggle('ok', !!ok); $('chkCsv').textContent = (ok ? '✓ ' : '') + 'Liste';
+  $('chkSrc').classList.toggle('ok', srcOk); $('chkSrc').textContent = (srcOk ? '✓ ' : '') + 'Décès';
+  $('runHint').textContent = running ? 'Croisement en cours…'
+    : !csv ? 'Chargez d\'abord un fichier CSV (vous pouvez le déposer n\'importe où sur la page).'
+    : !ok ? 'Indiquez au moins la colonne du nom.'
+    : !srcOk ? (sourceMode() === 'local' ? 'Choisissez le fichier deces.txt.gz.' : 'Catalogue data.gouv.fr en cours de chargement…')
+    : (!mapped('birthDate') ? 'Sans date de naissance, seuls les noms et prénoms identiques sont recherchés : le résultat sera moins fiable.'
+      : `Prêt : ${fmtInt(csv.rows.length)} personne(s) à rechercher.`);
+  if (csv) {
+    renderExamples();
+    const { persons, badDates } = buildPersons();
+    const noKey = persons.filter(p => !(p.birthDate && p.birthDate.length === 8) && !(p.last && p.first)).length;
+    const cols = FIELDS.map(f => mapped(f.key)).filter(Boolean);
+    const dup = [...new Set(cols.filter((c, i) => cols.indexOf(c) !== i))];
+    $('csvWarn').innerHTML = (badDates ? `<div class="warn">${fmtInt(badDates)} date(s) de naissance illisible(s) avec ce format : essayez un autre format ci-dessus.</div>` : '') +
+      (noKey ? `<div class="warn">${fmtInt(noKey)} personne(s) n'ont ni date de naissance complète ni nom + prénom : elles ne pourront pas être recherchées.</div>` : '') +
+      (dup.length ? `<div class="warn">La colonne ${dup.map(c => `« ${escapeHtml(c)} »`).join(', ')} est associée à plusieurs informations.</div>` : '');
+  }
+}
+$('dateFormat').addEventListener('change', updateRunState);
+
+// ---------- 2. Sources ----------
+const sourceMode = () => document.querySelector('input[name=src]:checked').value;
+const showSource = () => {
+  $('remoteSrc').classList.toggle('hidden', sourceMode() !== 'remote');
+  $('localSrc').classList.toggle('hidden', sourceMode() !== 'local');
+  document.querySelectorAll('input[name=src]').forEach(r => r.parentElement.classList.toggle('on', r.checked));
+  updateRunState();
+};
+const saveMode = () => { try { localStorage.setItem('source', sourceMode()); } catch (e) {} };
+document.querySelectorAll('input[name=src]').forEach(r => r.addEventListener('change', () => { saveMode(); showSource(); }));
+// on retrouve le dernier mode choisi (pratique quand on utilise toujours deces.txt.gz)
+try {
+  const saved = localStorage.getItem('source');
+  const radio = saved && document.querySelector(`input[name=src][value="${saved}"]`);
+  if (radio) radio.checked = true;
+} catch (e) {}
+showSource();
+
+function setLocalFiles(files) {
+  const dt = new DataTransfer();
+  files.forEach(f => dt.items.add(f));
+  $('localInput').files = dt.files;
+  document.querySelector('input[name=src][value=local]').checked = true;
+  saveMode(); showSource();
+  $('localInput').dispatchEvent(new Event('change'));
+}
+$('localInput').addEventListener('change', () => {
+  const files = [...$('localInput').files];
+  if (!files.length) {
+    $('localDrop').classList.remove('loaded');
+    $('localText').innerHTML = '<span class="big">Choisissez <code>deces.txt.gz</code></span>il se trouve dans le même dossier que cette page';
+    $('localWarn').innerHTML = ''; updateRunState(); return;
+  }
+  const oldest = Math.min(...files.map(f => f.lastModified));
+  const days = Math.floor((Date.now() - oldest) / 86400000);
+  const size = files.reduce((a, f) => a + f.size, 0);
+  const name = files.length === 1 ? files[0].name : `${files.length} fichiers`;
+  $('localDrop').classList.add('loaded');
+  $('localText').innerHTML = `<span class="big">📦 ${escapeHtml(name)}</span>${fmtBytes(size)} · mis à jour le ${new Date(oldest).toLocaleDateString('fr-FR')} · <span class="change">changer</span>`;
+  $('localWarn').innerHTML = days > 45
+    ? `<div class="warn">Ce fichier date d'il y a ${days} jours : les décès récents n'y figurent pas. Lancez « Mettre a jour les deces » pour l'actualiser.</div>`
+    : '';
+  updateRunState();
+});
+
+async function loadCatalog() {
+  try {
+    const r = await fetch('https://www.data.gouv.fr/api/1/datasets/fichier-des-personnes-decedees/');
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const ds = await r.json();
+    const files = [], warnings = [];
+    let opposition = null;
+    for (const res of ds.resources) {
+      if (/opposition/i.test(res.title) && !opposition) { opposition = res.url; continue; }
+      const m = res.title.match(/^deces-(\d{4})(?:-(m|t)(\d{2}|\d))?\.txt$/);
+      if (!m) continue;
+      // garde-fou : data.gouv a déjà publié un fichier sous un mauvais nom (deces-2026-m09 → deces-2025-m09)
+      const urlName = decodeURIComponent(res.url.split('/').pop());
+      const mismatch = urlName !== res.title;
+      files.push({ title: res.title, url: res.url, size: res.filesize || 0, year: +m[1], kind: m[2] || 'y', n: m[3] ? +m[3] : 0, mismatch });
+    }
+    catalog = { files, opposition, warnings };
+    const years = [...new Set(files.map(f => f.year))].sort();
+    const opts = years.map(y => `<option>${y}</option>`).join('');
+    $('yearFrom').innerHTML = opts; $('yearTo').innerHTML = opts;
+    $('yearFrom').value = years[0]; $('yearTo').value = years[years.length - 1];
+    renderRemote();
+  } catch (err) {
+    $('remoteSummary').textContent = '';
+    $('remoteWarn').innerHTML = `<div class="err">Impossible de lire le catalogue data.gouv.fr (${escapeHtml(err.message)}). Utilisez plutôt le fichier <code>deces.txt.gz</code>.</div>`;
+    updateRunState();
+  }
+}
+// Pour chaque année : le fichier annuel s'il existe, sinon les trimestres puis les mois postérieurs au dernier trimestre.
+function selectedRemote() {
+  if (!catalog) return [];
+  const from = +$('yearFrom').value, to = +$('yearTo').value;
+  const out = [];
+  for (let y = from; y <= to; y++) {
+    const fy = catalog.files.filter(f => f.year === y && !f.mismatch);
+    const annual = fy.find(f => f.kind === 'y');
+    if (annual) { out.push(annual); continue; }
+    const quarters = fy.filter(f => f.kind === 't').sort((a, b) => a.n - b.n);
+    const lastQ = quarters.length ? quarters[quarters.length - 1].n : 0;
+    out.push(...quarters, ...fy.filter(f => f.kind === 'm' && f.n > lastQ * 3).sort((a, b) => a.n - b.n));
+  }
+  return out;
+}
+function renderRemote() {
+  const sel = selectedRemote();
+  const total = sel.reduce((a, f) => a + f.size, 0);
+  $('remoteSummary').textContent = `${sel.length} fichier(s), ${fmtBytes(total)} à parcourir (environ ${fmtInt(Math.round(total / 199))} décès).` + (total > 1e9 ? ' Le téléchargement est compressé à la volée, mais comptez plusieurs minutes selon votre connexion.' : '');
+  const bad = catalog.files.filter(f => f.mismatch && +$('yearFrom').value <= f.year && f.year <= +$('yearTo').value);
+  $('remoteWarn').innerHTML = bad.map(f => `<div class="warn">${f.title} ignoré : data.gouv.fr pointe vers un autre fichier (${escapeHtml(f.url.split('/').pop())}). Les décès concernés restent couverts s'il existe un fichier trimestriel ou annuel.</div>`).join('');
+  updateRunState();
+}
+$('yearFrom').addEventListener('change', () => { if (+$('yearFrom').value > +$('yearTo').value) $('yearTo').value = $('yearFrom').value; renderRemote(); });
+$('yearTo').addEventListener('change', () => { if (+$('yearTo').value < +$('yearFrom').value) $('yearFrom').value = $('yearTo').value; renderRemote(); });
+loadCatalog();
+
+// ---------- 3. Traitement ----------
+const workerUrl = URL.createObjectURL(new Blob([$('worker-src').textContent], { type: 'text/javascript' }));
+
+$('run').addEventListener('click', () => {
+  const { persons } = buildPersons();
+  personsRun = persons;
+  const sources = sourceMode() === 'remote'
+    ? selectedRemote().map(f => ({ name: f.title, url: f.url, size: f.size }))
+    : [...$('localInput').files].map(f => ({ name: f.name, file: f, size: f.size }));
+  running = true; results = null;
+  $('run').disabled = true; $('stop').classList.remove('hidden');
+  $('n3').classList.remove('done');
+  showProgress({ bytes: 0, totalBytes: sources.reduce((a, s) => a + (s.size || 0), 0), lines: 0, cands: 0, filesDone: 0, current: [] });
+  $('progressBox').classList.remove('hidden'); $('runErr').innerHTML = ($('opposition').checked && !(catalog && catalog.opposition))
+    ? '<div class="warn">Catalogue data.gouv.fr indisponible (hors ligne ?) : les décès faisant l\'objet d\'une opposition RGPD ne seront pas exclus.</div>' : '';
+  $('results').classList.add('hidden');
+  updateRunState();
+  $('progressBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  startTime = performance.now();
+  worker = new Worker(workerUrl);
+  worker.onmessage = (e) => {
+    const m = e.data;
+    if (m.type === 'progress') showProgress(m);
+    else if (m.type === 'warn') $('runErr').innerHTML += `<div class="warn">${escapeHtml(m.message)}</div>`;
+    else if (m.type === 'info') {}
+    else if (m.type === 'error') { $('runErr').innerHTML += `<div class="err">Erreur : ${escapeHtml(m.message)}</div>`; finish(); }
+    else if (m.type === 'done') {
+      results = m.results; lastDeath = m.lastDeath; runDuration = (performance.now() - startTime) / 1000;
+      if (m.stopped) $('runErr').innerHTML += '<div class="warn">Traitement interrompu : les résultats ne portent que sur la partie déjà parcourue.</div>';
+      $('progress').value = 1; $('stPct').textContent = m.stopped ? 'Interrompu' : 'Terminé';
+      $('n3').classList.add('done');
+      finish(); setView('found'); $('search').value = ''; renderResults();
+      if (document.hidden) document.title = '✓ Terminé · ' + BASE_TITLE;
+      $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+  worker.onerror = (e) => { $('runErr').innerHTML += `<div class="err">Erreur : ${escapeHtml(e.message)}</div>`; finish(); };
+  worker.postMessage({
+    type: 'start', persons, sources, concurrency: 3,
+    oppositionUrl: $('opposition').checked && catalog ? catalog.opposition : null
+  });
+});
+$('stop').addEventListener('click', () => { if (worker) worker.postMessage({ type: 'stop' }); $('stop').disabled = true; $('stop').textContent = 'Arrêt…'; });
+// fermer l'onglet en plein traitement ferait perdre le travail en cours
+window.addEventListener('beforeunload', (e) => { if (running) { e.preventDefault(); e.returnValue = ''; } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !running) document.title = BASE_TITLE; });
+
+function finish() {
+  running = false;
+  if (worker) { worker.terminate(); worker = null; }
+  $('stop').classList.add('hidden'); $('stop').disabled = false; $('stop').textContent = 'Arrêter';
+  $('stEta').textContent = '–'; $('stCurrent').textContent = '';
+  document.title = BASE_TITLE;
+  updateRunState();
+}
+function showProgress(m) {
+  const frac = m.totalBytes ? Math.min(1, m.bytes / m.totalBytes) : 0;
+  $('progress').value = frac;
+  $('stPct').textContent = `${Math.floor(frac * 100)} %`;
+  if (running) document.title = `${Math.floor(frac * 100)} % · ${BASE_TITLE}`;
+  $('stBytes').textContent = `${fmtBytes(m.bytes)} / ${fmtBytes(m.totalBytes)}`;
+  $('stLines').textContent = fmtInt(m.lines);
+  $('stCands').textContent = fmtInt(m.cands);
+  $('stFiles').textContent = fmtInt(m.filesDone);
+  const el = (performance.now() - startTime) / 1000;
+  $('stEta').textContent = frac > 0.01 ? fmtDur(el * (1 - frac) / frac) : 'calcul…';
+  $('stCurrent').textContent = m.current.length ? 'En cours : ' + m.current.join(', ') : '';
+}
+
+// ---------- 4. Résultats ----------
+const scoreClass = (s) => s >= 0.75 ? 's-hi' : s >= 0.5 ? 's-mid' : 's-lo';
+const recCols = [
+  ['Score', (r) => r ? r.score.toFixed(2) : ''],
+  ['Nom (INSEE)', (r) => r ? r.rec.last : ''],
+  ['Prénoms (INSEE)', (r) => r ? r.rec.first : ''],
+  ['Sexe (INSEE)', (r) => r ? r.rec.sex : ''],
+  ['Naissance (INSEE)', (r) => r ? ymdToFr(r.rec.birthDate) : ''],
+  ['Lieu de naissance (INSEE)', (r) => r ? [r.rec.birthLoc.city, r.rec.birthLoc.country !== 'France' ? r.rec.birthLoc.country : ''].filter(Boolean).join(', ') : ''],
+  ['Code lieu naissance', (r) => r ? r.rec.birthLoc.code : ''],
+  ['Date de décès', (r) => r ? ymdToFr(r.rec.deathDate) : ''],
+  ['Code lieu décès', (r) => r ? r.rec.deathCode : ''],
+  ['N° acte de décès', (r) => r ? r.rec.act : ''],
+  ['Autres candidats', (r) => r ? String(r.alternatives) : '']
+];
+const keep = (r) => r && r.score >= (parseFloat($('minScore').value) || 0);
+const VIEWS = {
+  found: (r) => keep(r),
+  sure: (r) => keep(r) && r.score >= 0.75,
+  check: (r) => keep(r) && r.score < 0.75,
+  none: (r) => !keep(r),
+  all: () => true
+};
+function setView(v) {
+  view = v;
+  document.querySelectorAll('#view button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
+}
+document.querySelectorAll('#view button').forEach(b => b.addEventListener('click', () => { setView(b.dataset.v); renderResults(); }));
+
+function renderResults() {
+  if (!results) return;
+  const min = parseFloat($('minScore').value) || 0;
+  const matched = results.filter(keep).length;
+  const sure = results.filter(r => r && r.score >= 0.75).length;
+  $('resStats').innerHTML = [
+    [fmtInt(results.length), 'personnes'], [fmtInt(matched), `trouvées (score ≥ ${min})`],
+    [fmtInt(sure), 'correspondances fiables (≥ 0,75)', 'hi'], [fmtInt(Math.max(0, matched - sure)), 'à vérifier', 'mid'],
+    [lastDeath ? ymdToFr(lastDeath) : '–', 'décès connus jusqu\'au'], [fmtDur(runDuration), 'durée du traitement']
+  ].map(([b, s, c]) => `<div class="stat ${c || ''}"><b>${b}</b><span>${s}</span></div>`).join('');
+  document.querySelectorAll('#view button').forEach(b => { b.querySelector('i').textContent = fmtInt(results.filter(VIEWS[b.dataset.v]).length); });
+
+  const idCols = ['id', 'last', 'legal', 'first', 'birthDate'].map(mapped).filter(Boolean);
+  const q = normHeader($('search').value);
+  const rows = [];
+  results.forEach((r, i) => {
+    if (!VIEWS[view](r)) return;
+    const shown = keep(r) ? r : null;
+    if (q && !normHeader(idCols.map(h => csv.rows[i][h] ?? '').join(' ') + (shown ? ` ${shown.rec.last} ${shown.rec.first}` : '')).includes(q)) return;
+    rows.push([i, shown]);
+  });
+  rows.sort((a, b) => (b[1] ? b[1].score : -1) - (a[1] ? a[1].score : -1));
+  const LIMIT = 1000;
+  const ncols = 1 + idCols.length + recCols.length;
+  $('resTable').innerHTML = '<thead><tr><th>#</th>' + idCols.map(h => `<th>${escapeHtml(h)}</th>`).join('') + recCols.map(c => `<th>${c[0]}</th>`).join('') + '</tr></thead><tbody>' +
+    (rows.length ? rows.slice(0, LIMIT).map(([i, r]) => `<tr><td class="num">${i + 1}</td>` +
+      idCols.map(h => `<td>${escapeHtml(csv.rows[i][h] ?? '')}</td>`).join('') +
+      recCols.map((c, k) => k === 0 ? `<td class="score ${r ? scoreClass(r.score) : ''}">${c[1](r)}</td>` : `<td>${escapeHtml(c[1](r))}</td>`).join('') + '</tr>').join('')
+      : `<tr><td class="empty" colspan="${ncols}">${q ? 'Aucune ligne ne correspond à cette recherche.' : 'Aucune ligne dans cette catégorie.'}</td></tr>`) + '</tbody>';
+  $('resNote').textContent = rows.length > LIMIT ? `Affichage limité aux ${fmtInt(LIMIT)} premières lignes sur ${fmtInt(rows.length)} : l'export contient tout.` : '';
+  $('export').textContent = `Exporter le CSV enrichi (${fmtInt(results.length)} lignes)`;
+  $('results').classList.remove('hidden');
+}
+$('minScore').addEventListener('input', renderResults);
+$('search').addEventListener('input', renderResults);
+$('export').addEventListener('click', () => {
+  const header = [...csv.fields, ...recCols.map(c => c[0])];
+  const data = csv.rows.map((row, i) => {
+    const r = keep(results[i]) ? results[i] : null;
+    return [...csv.fields.map(h => row[h] ?? ''), ...recCols.map(c => c[1](r))];
+  });
+  const out = toCsv(header, data, csv.delimiter || ';');
+  const blob = new Blob(['\uFEFF' + out], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = csv.name.replace(/\.[^.]+$/, '') + '-deces.csv';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+});
+</script>
+</body>
+</html>

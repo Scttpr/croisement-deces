@@ -1,0 +1,92 @@
+﻿CROISEMENT AVEC LE FICHIER DES PERSONNES DÉCÉDÉES
+==================================================
+
+Cet outil vérifie, pour une liste de personnes, lesquelles figurent dans le fichier
+officiel des décès de l'INSEE (tous les décès enregistrés en France depuis 1970).
+
+Votre liste reste sur votre ordinateur : elle n'est envoyée nulle part.
+Il n'y a rien à installer.
+
+
+AVANT DE COMMENCER
+------------------
+
+Si vous avez reçu ce dossier dans un fichier .zip, décompressez-le d'abord :
+clic droit sur le .zip, puis « Extraire tout… ». Rangez le dossier où vous voulez,
+par exemple dans Documents.
+
+Prévoyez 3 Go d'espace libre sur le disque.
+
+
+1. PREMIÈRE FOIS : TÉLÉCHARGER LE FICHIER DES DÉCÈS
+---------------------------------------------------
+
+Double-cliquez sur « Mettre a jour les deces ».
+
+Une fenêtre noire s'ouvre et affiche la progression. La première fois, comptez
+10 à 20 minutes selon votre connexion. Laissez-la travailler jusqu'au message
+« Termine », puis appuyez sur une touche pour la fermer.
+
+Un fichier « deces.txt.gz » apparaît alors dans le dossier.
+
+Si Windows affiche « Windows a protégé votre ordinateur » : cliquez sur
+« Informations complémentaires », puis sur « Exécuter quand même ».
+
+
+2. VÉRIFIER UNE LISTE DE PERSONNES
+----------------------------------
+
+a) Double-cliquez sur « Croisement deces » (la page s'ouvre dans votre navigateur).
+
+b) Déposez votre fichier CSV dans le cadre en pointillés (ou cliquez dessus pour
+   le choisir). La page reconnaît en général toute seule les colonnes : nom,
+   nom d'usage, prénom, date de naissance… Vérifiez-les et corrigez si besoin.
+
+c) Dans « Fichiers des décès », choisissez « Utiliser le fichier téléchargé »,
+   puis sélectionnez « deces.txt.gz ».
+
+d) Cliquez sur « Lancer le croisement ». Comptez environ une minute (un peu plus
+   pour une très longue liste).
+
+e) Cliquez sur « Exporter le CSV enrichi » pour récupérer votre liste complétée
+   des informations de décès. Le fichier s'enregistre dans vos Téléchargements.
+
+
+COMMENT LIRE LE SCORE
+---------------------
+
+  0,75 et plus   correspondance fiable : la personne est très probablement décédée.
+  0,30 à 0,75    à vérifier : ressemblance partielle (faute de frappe, date
+                 approximative, homonyme…). Comparez les informations à la main.
+  pas de score   aucun décès correspondant dans le fichier.
+
+La colonne « Autres candidats » indique que d'autres décès ressemblent aussi
+à la personne : dans ce cas, vérifiez avec plus d'attention.
+
+
+3. METTRE À JOUR CHAQUE MOIS
+----------------------------
+
+L'INSEE publie les nouveaux décès chaque mois (en général la première semaine).
+Double-cliquez de nouveau sur « Mettre a jour les deces » : seuls les nouveaux
+décès sont téléchargés, et c'est terminé en 2 à 3 minutes.
+
+La page vous prévient si le fichier date de plus de 45 jours. Après chaque
+croisement, elle indique aussi la date du décès le plus récent qu'il contient.
+
+
+EN CAS DE PROBLÈME
+------------------
+
+- « La mise à jour a échoué » : vérifiez la connexion Internet et relancez.
+  L'ancien fichier deces.txt.gz reste utilisable en attendant.
+
+- Les accents de la liste s'affichent mal : la page lit automatiquement les
+  fichiers enregistrés par Excel. Si le problème persiste, enregistrez la liste
+  depuis Excel avec « CSV UTF-8 (délimité par des virgules) ».
+
+- La page reste vide ou ne réagit pas : utilisez un navigateur à jour
+  (Edge, Chrome ou Firefox).
+
+Ne supprimez pas le dossier « outils » : il contient le programme de mise à jour
+et les fichiers déjà téléchargés, ce qui évite de tout retélécharger.

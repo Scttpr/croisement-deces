@@ -1,0 +1,20 @@
+{
+  "name": "croisement-deces-tests",
+  "private": true,
+  "description": "Tests de la page de croisement : parité avec le scoring de référence et tests de bout en bout",
+  "scripts": {
+    "setup": "node fetch-fixture.mjs",
+    "test:score": "tsx compare.ts",
+    "test:ui": "node ui.mjs",
+    "test:ui:firefox": "node ui.mjs firefox",
+    "test": "npm run test:score && npm run test:ui"
+  },
+  "devDependencies": {
+    "@jollie/soundex-fr": "^1.0.8",
+    "damlev": "^1.0.0",
+    "fastest-levenshtein": "^1.0.16",
+    "fuzzball": "^2.1.3",
+    "puppeteer-core": "^24.0.0",
+    "tsx": "^4.0.0"
+  }
+}
