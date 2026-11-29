@@ -6,7 +6,6 @@ deces-*.txt
 
 # tests
 tests/node_modules/
-tests/package-lock.json
 tests/fixtures/
 
 # listes de personnes : données personnelles, à ne jamais versionner

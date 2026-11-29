@@ -4,10 +4,12 @@
   "description": "Tests de la page de croisement : parité avec le scoring de référence et tests de bout en bout",
   "scripts": {
     "setup": "node fetch-fixture.mjs",
+    "lint": "node check-syntax.mjs",
     "test:score": "tsx compare.ts",
     "test:ui": "node ui.mjs",
     "test:ui:firefox": "node ui.mjs firefox",
-    "test": "npm run test:score && npm run test:ui"
+    "test:live": "node ui.mjs live",
+    "test": "npm run lint && npm run test:score && npm run test:ui"
   },
   "devDependencies": {
     "@jollie/soundex-fr": "^1.0.8",
