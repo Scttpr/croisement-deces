@@ -50,6 +50,9 @@ d) Cliquez sur « Lancer le croisement ». Comptez environ une minute (un peu pl
 
 e) Cliquez sur « Exporter le CSV enrichi » pour récupérer votre liste complétée
    des informations de décès. Le fichier s'enregistre dans vos Téléchargements.
+   Si votre liste utilise le point-virgule comme séparateur (c'est le cas des
+   fichiers enregistrés par Excel en français), l'export est préparé pour Excel :
+   score avec une virgule, codes INSEE et numéros d'acte avec leur zéro initial.
 
 
 COMMENT LIRE LE SCORE
@@ -70,6 +73,10 @@ La colonne « Autres candidats » indique que d'autres décès ressemblent aussi
 L'INSEE publie les nouveaux décès chaque mois (en général la première semaine).
 Double-cliquez de nouveau sur « Mettre a jour les deces » : seuls les nouveaux
 décès sont téléchargés, et c'est terminé en 2 à 3 minutes.
+
+La mise à jour retire aussi du fichier les décès dont les proches ont demandé
+qu'ils ne soient pas publiés (oppositions RGPD). La page applique en plus la
+liste la plus récente à chaque croisement, si Internet est disponible.
 
 La page vous prévient si le fichier date de plus de 45 jours. Après chaque
 croisement, elle indique aussi la date du décès le plus récent qu'il contient.

@@ -1,0 +1,44 @@
+name: Scripts de mise à jour
+
+# build-deces-file.sh et mise-a-jour.ps1 doivent produire un contenu identique. Le test télécharge
+# une année récente depuis data.gouv.fr (une centaine de Mo par script) : il tourne quand les scripts changent,
+# et chaque semaine pour repérer un changement du catalogue.
+on:
+  push:
+    branches: [main]
+    paths: [build-deces-file.sh, client/outils/**, .github/workflows/scripts.yml]
+  pull_request:
+    paths: [build-deces-file.sh, client/outils/**, .github/workflows/scripts.yml]
+  schedule:
+    - cron: '17 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  parite:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # année d'il y a 45 jours : début janvier, l'année nouvelle n'a encore aucun fichier
+      - name: Année testée
+        run: echo "ANNEE=$(date -d '-45 days' +%Y)" >> "$GITHUB_ENV"
+      # dossier de cache avec une espace : le chemin doit être bien protégé dans les deux scripts
+      - name: build-deces-file.sh
+        run: ./build-deces-file.sh -f "$ANNEE" -c "cache sh" -o sh.txt.gz
+      - name: mise-a-jour.ps1
+        shell: pwsh
+        run: ./client/outils/mise-a-jour.ps1 -From $env:ANNEE -Cache 'cache ps' -Out ps.txt.gz
+      - name: Contenus identiques
+        run: |
+          a=$(gzip -dc sh.txt.gz | sha256sum | cut -d' ' -f1)
+          b=$(gzip -dc ps.txt.gz | sha256sum | cut -d' ' -f1)
+          echo "bash : $a"; echo "pwsh : $b"
+          [ "$a" = "$b" ]
+      - name: Relance sur cache (aucun téléchargement attendu)
+        run: |
+          out=$(./build-deces-file.sh -f "$ANNEE" -c "cache sh" -o sh2.txt.gz)
+          echo "$out"
+          ! grep -q '^\[' <<<"$out"
+          cmp <(gzip -dc sh.txt.gz) <(gzip -dc sh2.txt.gz)

@@ -32,6 +32,11 @@ sans `deces.txt.gz` ni `outils/cache/`, qu'il construira lui-même au premier la
    identifiant). Choisir `deces.txt.gz` comme source puis lancer : environ 45 s pour l'historique
    complet.
 3. **Export** du CSV enrichi : les colonnes d'origine, plus le score et les informations INSEE.
+   L'export garde le séparateur de la liste. Avec un point-virgule (Excel en français), il est
+   préparé pour Excel : virgule décimale dans le score, et codes INSEE et numéros d'acte à zéro
+   initial écrits `="01053"` pour qu'Excel ne les convertisse pas en nombres. Dans tous les cas, une
+   cellule qu'Excel exécuterait comme formule (`=`, `+`, `-`, `@` en tête, hors nombres) est
+   précédée d'une apostrophe.
 
 La page peut aussi télécharger les fichiers directement depuis data.gouv.fr, sans passer par
 `deces.txt.gz` : c'est plus lent (environ 5 min pour l'historique complet), mais rien n'est à
@@ -57,7 +62,11 @@ Les deux scripts font la même chose et produisent un contenu identique. Pour ch
 prennent le fichier annuel s'il existe, sinon les trimestriels puis les mensuels postérieurs au
 dernier trimestre, ce qui évite les doublons. Les fichiers remplacés sont retirés du cache, et ceux
 dont l'URL ne correspond pas au titre sont ignorés : en octobre 2026, `deces-2026-m09.txt` pointait
-vers `deces-2025-m09.txt`. Le fichier produit garde le format INSEE à largeur fixe.
+vers `deces-2025-m09.txt`. Seules les ressources hébergées sur data.gouv.fr sont téléchargées. Un
+fichier en cache est retéléchargé quand son URL change : data.gouv.fr la date à chaque
+republication. Les décès faisant l'objet d'une opposition RGPD sont retirés, d'après le fichier des
+oppositions téléchargé à chaque mise à jour, si bien que `deces.txt.gz` en tient compte même
+quand la page est utilisée hors ligne. Le fichier produit garde le format INSEE à largeur fixe.
 
 ## Origine du scoring
 
@@ -83,7 +92,8 @@ les tests.
   (même date de naissance, prénom proche), matchID abaisse le score du meilleur candidat, parfois
   sous 0,5. La colonne « Autres candidats » signale ces cas.
 - **Oppositions RGPD** : les décès qui en font l'objet sont exclus, d'après le fichier des
-  oppositions de data.gouv.fr, téléchargé à chaque lancement.
+  oppositions de data.gouv.fr, téléchargé à chaque lancement. Hors ligne, seules les oppositions
+  déjà retirées de `deces.txt.gz` lors de sa dernière mise à jour sont prises en compte.
 - **Fichiers mal nommés** : les ressources dont l'URL ne correspond pas au titre sont ignorées.
   En octobre 2026, `deces-2026-m09.txt` pointait vers `deces-2025-m09.txt`.
 
@@ -93,11 +103,15 @@ Les tests demandent Node.js 22 ou plus (la CI utilise Node.js 24). Les commandes
 
 ```sh
 cd tests
-npm install
-npm run setup             # télécharge un fichier mensuel INSEE d'essai (~10 Mo)
-npm test                  # parité du scoring + test de bout en bout (Chrome, Edge ou Chromium)
+npm ci
+npm run setup             # télécharge un fichier mensuel INSEE d'essai (~10 Mo) et vérifie son empreinte
+npm test                  # syntaxe de la page, parité du scoring, test de bout en bout (Chrome, Edge ou Chromium)
 npm run test:ui:firefox   # test de bout en bout dans Firefox
+npm run test:live         # lecture du vrai catalogue data.gouv.fr
 ```
+
+Le test de bout en bout simule le catalogue et le fichier des oppositions de data.gouv.fr, pour ne
+pas dépendre du réseau : `test:live` vérifie à part que le vrai catalogue reste lisible.
 
 Le navigateur est cherché aux emplacements habituels : Edge ou Chrome sous Windows et macOS,
 `chromium` / `google-chrome` / `firefox` dans le PATH sous Linux. On peut aussi indiquer son chemin
@@ -106,8 +120,11 @@ car leur pilotage repose sur des commandes propres à Chromium.
 
 Les listes de personnes (`*.csv`) et les fichiers INSEE sont exclus du dépôt par `.gitignore`.
 
-La parité du scoring, le test de bout en bout (Chrome) et ShellCheck tournent sur chaque push et
-chaque pull request (GitHub Actions).
+Sur chaque push et chaque pull request, GitHub Actions lance la vérification de syntaxe, la parité
+du scoring, le test de bout en bout (Chrome), la lecture du vrai catalogue (sans bloquer en cas
+d'indisponibilité), ShellCheck et PSScriptAnalyzer. Quand un script de mise à jour change, et chaque
+semaine, un second workflow lance les deux scripts sur une année récente et vérifie qu'ils
+produisent un contenu identique.
 
 ## Aide et contributions
 

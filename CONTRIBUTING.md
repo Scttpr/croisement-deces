@@ -42,9 +42,9 @@ Il faut Node.js 22 ou plus et un navigateur Chrome, Edge, Chromium ou Firefox.
 
 ```sh
 cd tests
-npm install
-npm run setup             # télécharge un fichier mensuel INSEE d'essai (~10 Mo)
-npm test                  # parité du scoring + test de bout en bout
+npm ci
+npm run setup             # télécharge un fichier mensuel INSEE d'essai (~10 Mo) et vérifie son empreinte
+npm test                  # syntaxe de la page, parité du scoring, test de bout en bout
 npm run test:ui:firefox   # test de bout en bout dans Firefox
 ```
 
@@ -58,7 +58,8 @@ tournent automatiquement sur chaque pull request (GitHub Actions).
 3. Vérifiez que `npm test` passe. Si vous touchez au scoring, `npm run test:score` doit rester
    à zéro écart ; si l'écart est voulu, expliquez-le dans la PR et dans le README.
 4. Si vous modifiez un script de mise à jour, reportez la modification dans l'autre
-   (`build-deces-file.sh` ↔ `client/outils/mise-a-jour.ps1`).
+   (`build-deces-file.sh` ↔ `client/outils/mise-a-jour.ps1`) : le workflow « Scripts de mise à jour »
+   vérifie qu'ils produisent un contenu identique.
 5. Mettez à jour le README et, si le client est concerné, `client/LISEZ-MOI.txt`.
 6. Ouvrez la PR en remplissant le modèle.
 

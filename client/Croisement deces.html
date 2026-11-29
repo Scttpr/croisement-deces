@@ -128,6 +128,7 @@ td.empty { text-align: center; color: var(--muted); padding: 24px; }
 .score:empty::before { display: none; }
 .s-hi { color: var(--ok); } .s-mid { color: var(--warn); } .s-lo { color: var(--muted); }
 .hidden { display: none !important; }
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 @media (max-width: 600px) {
   .actionbar { bottom: 0; border-radius: 12px 12px 0 0; margin: 0 -16px 16px; }
   .actionbar .btns { width: 100%; } .actionbar .btns button { flex: 1; }
@@ -135,6 +136,7 @@ td.empty { text-align: center; color: var(--muted); padding: 24px; }
 </style>
 </head>
 <body>
+<p id="srStatus" class="sr-only" role="status" aria-live="polite"></p>
 <div id="dropOverlay"><div><b>Déposez vos fichiers ici</b>votre liste CSV, et/ou <code>deces.txt.gz</code></div></div>
 <main>
   <h1>Croisement avec le fichier des personnes décédées</h1>
@@ -162,7 +164,7 @@ td.empty { text-align: center; color: var(--muted); padding: 24px; }
         <div class="grid" id="mappingExtra"></div>
         <p class="note">Facultatives : le lieu de naissance et le sexe affinent le score ; l'identifiant est seulement affiché dans les résultats.</p>
       </details>
-      <div id="csvWarn"></div>
+      <div id="csvWarn" aria-live="polite"></div>
       <details class="more"><summary><b>Aperçu du fichier</b> (5 premières lignes)</summary><div class="tablewrap" style="margin-top:8px"><table id="preview"></table></div></details>
     </div>
   </section>
@@ -217,7 +219,7 @@ td.empty { text-align: center; color: var(--muted); padding: 24px; }
       <div class="stat"><b id="stFiles">0</b><span>fichiers traités</span></div>
     </div>
     <p class="note" id="stCurrent"></p>
-    <div id="runErr"></div>
+    <div id="runErr" aria-live="polite"></div>
   </section>
 
   <section class="card hidden" id="results">
@@ -903,6 +905,8 @@ const fmtDur = (s) => !isFinite(s) ? '–' : s < 60 ? `${Math.round(s)} s` : s <
 const normHeader = (s) => s.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const ymdToFr = (d) => (!d || /^0+$/.test(d)) ? '' : `${d.slice(6, 8)}/${d.slice(4, 6)}/${d.slice(0, 4)}`;
 const BASE_TITLE = document.title;
+// message lu par les lecteurs d'écran (la progression, trop fréquente, n'y passe pas)
+const announce = (msg) => { $('srStatus').textContent = msg; };
 
 let csv = null; // { fields, rows, delimiter, name }
 let catalog = null; // { files: [{title, url, size, year, kind, n}], opposition }
@@ -1053,23 +1057,55 @@ function renderPreview() {
 function escapeHtml(s) { return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 const mapped = (k) => $('map_' + k) ? $('map_' + k).value : '';
 
+// AAAAMMJJ, ou null si la date n'existe pas ; 00 reste admis pour un jour ou un mois inconnu, comme dans le fichier INSEE
+const ymd = (y, m, d) => {
+  y = +y; m = +m; d = +d;
+  if (m > 12 || d > 31) return null;
+  if (m && d && new Date(y, m - 1, d).getDate() !== d) return null; // 31/02, 31/04…
+  return String(y).padStart(4, '0') + String(m).padStart(2, '0') + String(d).padStart(2, '0');
+};
+// année sur deux chiffres : siècle en cours si elle n'est pas dans le futur, sinon le précédent
+const fullYear = (yy) => { const now = new Date().getFullYear(); const y = now - now % 100 + +yy; return y > now ? y - 100 : y; };
+// fmt : dmy, mdy, ymd, compact, ou auto / auto-mdy (format automatique, ordre jour-mois détecté par dateFormat())
 function parseDate(v, fmt) {
   v = (v || '').trim();
   if (!v) return '';
   let m;
-  const pad = (x) => String(x).padStart(2, '0');
-  if (fmt === 'compact' || ((fmt === 'auto') && /^\d{8}$/.test(v))) return /^\d{8}$/.test(v) ? v : '';
-  if ((m = v.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})/))) return `${m[1]}${pad(m[2])}${pad(m[3])}`;
-  if ((m = v.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4})$/))) {
-    return fmt === 'mdy' ? `${m[3]}${pad(m[1])}${pad(m[2])}` : `${m[3]}${pad(m[2])}${pad(m[1])}`;
+  const auto = fmt.startsWith('auto');
+  if (/^\d{8}$/.test(v) && (auto || fmt === 'compact')) return ymd(v.slice(0, 4), v.slice(4, 6), v.slice(6, 8));
+  if (fmt === 'compact') return null;
+  // une heure éventuelle (export Excel ou ISO 8601) est ignorée
+  if ((m = v.match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?:[T\s].*)?$/))) return ymd(m[1], m[2], m[3]);
+  if ((m = v.match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{4}|\d{2})(?:\s.*)?$/))) {
+    const y = m[3].length === 2 ? fullYear(m[3]) : m[3];
+    return (fmt === 'mdy' || fmt === 'auto-mdy') ? ymd(y, m[1], m[2]) : ymd(y, m[2], m[1]);
   }
-  if ((m = v.match(/^(\d{1,2})[-\/.](\d{4})$/))) return `${m[2]}${pad(m[1])}00`;
+  if ((m = v.match(/^(\d{1,2})[-\/.](\d{4})$/))) return ymd(m[2], m[1], 0);
   if (/^\d{4}$/.test(v)) return v;
   return null; // invalide
 }
+// Format automatique : MM/JJ seulement si une date du fichier l'impose (second nombre > 12) et qu'aucune ne l'exclut
+function detectDayMonth() {
+  const col = mapped('birthDate');
+  let dmy = false, mdy = false, seen = false;
+  if (col) for (const r of csv.rows) {
+    const m = String(r[col] ?? '').trim().match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.]\d{2,4}(?:\s|$)/);
+    if (!m) continue;
+    seen = true;
+    if (+m[1] > 12) { dmy = true; break; }
+    if (+m[2] > 12) mdy = true;
+  }
+  return { seen, mdy: mdy && !dmy };
+}
+const dateFormat = () => {
+  const sel = $('dateFormat');
+  const det = csv && sel.value === 'auto' ? detectDayMonth() : { seen: false, mdy: false };
+  sel.options[0].text = det.seen ? `Automatique (${det.mdy ? 'MM/JJ/AAAA' : 'JJ/MM/AAAA'} détecté)` : 'Automatique';
+  return sel.value === 'auto' && det.mdy ? 'auto-mdy' : sel.value;
+};
 // Date telle que la page la comprend, pour que l'utilisateur vérifie le format : « 6 janvier 1950 »
 const dateInWords = (d) => {
-  if (d.length === 4 || d.endsWith('00')) return `année ${d.slice(0, 4)}`;
+  if (d.length === 4 || d.endsWith('00') || d.slice(4, 6) === '00') return `année ${d.slice(0, 4)}`;
   const dt = new Date(+d.slice(0, 4), +d.slice(4, 6) - 1, +d.slice(6, 8));
   return dt.getMonth() !== +d.slice(4, 6) - 1 ? null : dt.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
 };
@@ -1081,15 +1117,15 @@ const parseSex = (v) => {
 };
 
 function buildPersons() {
-  const fmt = $('dateFormat').value;
+  const fmt = dateFormat();
   let badDates = 0;
   const legalAll = $('legalAll').checked;
   const persons = csv.rows.map(r => {
     const get = (k) => mapped(k) ? (r[mapped(k)] ?? '').toString().trim() : '';
     let bd = parseDate(get('birthDate'), fmt);
     if (bd === null) { badDates++; bd = ''; }
-    // date JJ/MM inconnue (mois 00) : on ne garde que l'année
-    if (bd && bd.length === 8 && bd.endsWith('00')) bd = bd.slice(0, 4);
+    // jour ou mois inconnu (00) : on ne garde que l'année
+    if (bd && bd.length === 8 && (bd.endsWith('00') || bd.slice(4, 6) === '00')) bd = bd.slice(0, 4);
     return {
       last: get('last') || get('legal'), legal: get('last') ? get('legal') : '', legalAllSexes: legalAll, first: get('first'), birthDate: bd, sex: parseSex(get('sex')),
       birthLoc: { city: get('city'), code: get('code'), departmentCode: get('dep'), country: get('country') }
@@ -1109,7 +1145,7 @@ function renderExamples() {
     ex.title = ex.textContent;
   }
   const raw = mapped('birthDate') ? String((csv.rows.find(r => String(r[mapped('birthDate')] ?? '').trim()) || {})[mapped('birthDate')] ?? '').trim() : '';
-  const d = raw ? parseDate(raw, $('dateFormat').value) : '';
+  const d = raw ? parseDate(raw, dateFormat()) : '';
   const words = d ? dateInWords(d) : null;
   $('ex_dateFormat').textContent = !raw ? '' : words ? `${raw} → ${words}` : `${raw} → illisible avec ce format`;
   $('ex_dateFormat').classList.toggle('bad', !!raw && !words);
@@ -1187,6 +1223,8 @@ $('localInput').addEventListener('change', () => {
   updateRunState();
 });
 
+const hostOf = (url) => { try { return new URL(url).hostname || String(url); } catch (e) { return String(url); } };
+const onDataGouv = (url) => /^https:/i.test(url) && /(^|\.)data\.gouv\.fr$/.test(hostOf(url));
 async function loadCatalog() {
   try {
     const r = await fetch('https://www.data.gouv.fr/api/1/datasets/fichier-des-personnes-decedees/');
@@ -1195,9 +1233,12 @@ async function loadCatalog() {
     const files = [], warnings = [];
     let opposition = null;
     for (const res of ds.resources) {
-      if (/opposition/i.test(res.title) && !opposition) { opposition = res.url; continue; }
+      const isOpposition = /opposition/i.test(res.title);
       const m = res.title.match(/^deces-(\d{4})(?:-(m|t)(\d{2}|\d))?\.txt$/);
-      if (!m) continue;
+      if (!m && !isOpposition) continue;
+      // la page promet de ne contacter que data.gouv.fr : une ressource hébergée ailleurs est écartée
+      if (!onDataGouv(res.url)) { warnings.push(`${res.title} ignoré : il est hébergé hors de data.gouv.fr (${hostOf(res.url)}).`); continue; }
+      if (isOpposition) { if (!opposition) opposition = res.url; continue; }
       // garde-fou : data.gouv a déjà publié un fichier sous un mauvais nom (deces-2026-m09 → deces-2025-m09)
       const urlName = decodeURIComponent(res.url.split('/').pop());
       const mismatch = urlName !== res.title;
@@ -1235,7 +1276,8 @@ function renderRemote() {
   const total = sel.reduce((a, f) => a + f.size, 0);
   $('remoteSummary').textContent = `${sel.length} fichier(s), ${fmtBytes(total)} à parcourir (environ ${fmtInt(Math.round(total / 199))} décès).` + (total > 1e9 ? ' Le téléchargement est compressé à la volée, mais comptez plusieurs minutes selon votre connexion.' : '');
   const bad = catalog.files.filter(f => f.mismatch && +$('yearFrom').value <= f.year && f.year <= +$('yearTo').value);
-  $('remoteWarn').innerHTML = bad.map(f => `<div class="warn">${f.title} ignoré : data.gouv.fr pointe vers un autre fichier (${escapeHtml(f.url.split('/').pop())}). Les décès concernés restent couverts s'il existe un fichier trimestriel ou annuel.</div>`).join('');
+  $('remoteWarn').innerHTML = bad.map(f => `<div class="warn">${escapeHtml(f.title)} ignoré : data.gouv.fr pointe vers un autre fichier (${escapeHtml(f.url.split('/').pop())}). Les décès concernés restent couverts s'il existe un fichier trimestriel ou annuel.</div>`).join('')
+    + catalog.warnings.map(w => `<div class="warn">${escapeHtml(w)}</div>`).join('');
   updateRunState();
 }
 $('yearFrom').addEventListener('change', () => { if (+$('yearFrom').value > +$('yearTo').value) $('yearTo').value = $('yearFrom').value; renderRemote(); });
@@ -1256,7 +1298,11 @@ $('run').addEventListener('click', () => {
   $('n3').classList.remove('done');
   showProgress({ bytes: 0, totalBytes: sources.reduce((a, s) => a + (s.size || 0), 0), lines: 0, cands: 0, filesDone: 0, current: [] });
   $('progressBox').classList.remove('hidden'); $('runErr').innerHTML = ($('opposition').checked && !(catalog && catalog.opposition))
-    ? '<div class="warn">Catalogue data.gouv.fr indisponible (hors ligne ?) : les décès faisant l\'objet d\'une opposition RGPD ne seront pas exclus.</div>' : '';
+    ? '<div class="warn">Catalogue data.gouv.fr indisponible (hors ligne ?) : la liste à jour des oppositions RGPD ne peut pas être lue. '
+      + (sourceMode() === 'local'
+        ? 'Les oppositions connues lors de la dernière mise à jour de <code>deces.txt.gz</code> en ont déjà été retirées ; les plus récentes ne seront pas exclues.'
+        : 'Les décès faisant l\'objet d\'une opposition ne seront pas exclus.') + '</div>' : '';
+  announce(`Croisement lancé : ${fmtInt(persons.length)} personne(s) à rechercher.`);
   $('results').classList.add('hidden');
   updateRunState();
   $('progressBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1267,18 +1313,19 @@ $('run').addEventListener('click', () => {
     if (m.type === 'progress') showProgress(m);
     else if (m.type === 'warn') $('runErr').innerHTML += `<div class="warn">${escapeHtml(m.message)}</div>`;
     else if (m.type === 'info') {}
-    else if (m.type === 'error') { $('runErr').innerHTML += `<div class="err">Erreur : ${escapeHtml(m.message)}</div>`; finish(); }
+    else if (m.type === 'error') { $('runErr').innerHTML += `<div class="err">Erreur : ${escapeHtml(m.message)}</div>`; finish(); announce(`Le croisement a échoué : ${m.message}`); }
     else if (m.type === 'done') {
       results = m.results; lastDeath = m.lastDeath; runDuration = (performance.now() - startTime) / 1000;
       if (m.stopped) $('runErr').innerHTML += '<div class="warn">Traitement interrompu : les résultats ne portent que sur la partie déjà parcourue.</div>';
       $('progress').value = 1; $('stPct').textContent = m.stopped ? 'Interrompu' : 'Terminé';
       $('n3').classList.add('done');
       finish(); setView('found'); $('search').value = ''; renderResults();
+      announce(`Croisement ${m.stopped ? 'interrompu' : 'terminé'} : ${fmtInt(results.filter(keep).length)} personne(s) trouvée(s) sur ${fmtInt(results.length)}.`);
       if (document.hidden) document.title = '✓ Terminé · ' + BASE_TITLE;
       $('results').scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
-  worker.onerror = (e) => { $('runErr').innerHTML += `<div class="err">Erreur : ${escapeHtml(e.message)}</div>`; finish(); };
+  worker.onerror = (e) => { $('runErr').innerHTML += `<div class="err">Erreur : ${escapeHtml(e.message)}</div>`; finish(); announce(`Le croisement a échoué : ${e.message}`); };
   worker.postMessage({
     type: 'start', persons, sources, concurrency: 3,
     oppositionUrl: $('opposition').checked && catalog ? catalog.opposition : null
@@ -1373,15 +1420,36 @@ function renderResults() {
   $('export').textContent = `Exporter le CSV enrichi (${fmtInt(results.length)} lignes)`;
   $('results').classList.remove('hidden');
 }
-$('minScore').addEventListener('input', renderResults);
-$('search').addEventListener('input', renderResults);
-$('export').addEventListener('click', () => {
+// filtrage relancé après une courte pause de frappe : sur une longue liste, chaque rendu parcourt tous les résultats
+let renderTimer = 0;
+const renderSoon = () => { clearTimeout(renderTimer); renderTimer = setTimeout(renderResults, 150); };
+$('minScore').addEventListener('input', renderSoon);
+$('search').addEventListener('input', renderSoon);
+
+// Excel exécute comme formule une cellule commençant par = + - @ : on la neutralise par une apostrophe
+// (les nombres comme -5 ou +33 restent intacts).
+const safeCell = (v) => (/^[=+\-@\t\r]/.test(v) && !/^[-+]?\d+([.,]\d+)?$/.test(v)) ? `'${v}` : v;
+// Codes INSEE et numéros d'acte : Excel les lirait comme des nombres et perdrait le zéro initial (01053 → 1053)
+const CODE_COLS = new Set(['Code lieu naissance', 'Code lieu décès', 'N° acte de décès']);
+function exportRows(d) {
+  // séparateur « ; » : CSV destiné à Excel en français, qui attend une virgule décimale
+  const excelFr = d === ';';
   const header = [...csv.fields, ...recCols.map(c => c[0])];
   const data = csv.rows.map((row, i) => {
     const r = keep(results[i]) ? results[i] : null;
-    return [...csv.fields.map(h => row[h] ?? ''), ...recCols.map(c => c[1](r))];
+    return [...csv.fields.map(h => safeCell(String(row[h] ?? ''))), ...recCols.map(([name, get]) => {
+      const v = safeCell(get(r));
+      if (name === 'Score' && excelFr) return v.replace('.', ',');
+      if (excelFr && CODE_COLS.has(name) && /^0\d*$/.test(v)) return `="${v}"`;
+      return v;
+    })];
   });
-  const out = toCsv(header, data, csv.delimiter || ';');
+  return { header, data };
+}
+$('export').addEventListener('click', () => {
+  const d = csv.delimiter || ';';
+  const { header, data } = exportRows(d);
+  const out = toCsv(header, data, d);
   const blob = new Blob(['\uFEFF' + out], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
