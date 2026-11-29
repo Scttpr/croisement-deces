@@ -1,0 +1,59 @@
+name: Bug
+description: Quelque chose ne fonctionne pas comme prévu
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ⚠️ **Ne collez aucune donnée personnelle réelle** (noms, dates de naissance, CSV, captures d'écran de résultats).
+        Utilisez des lignes fictives. Une faille de sécurité se signale en privé (voir SECURITY.md), pas ici.
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Ce que vous attendiez, et ce qui s'est passé.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Étapes pour reproduire
+      placeholder: |
+        1. Ouvrir la page…
+        2. Déposer un CSV avec les colonnes…
+        3. …
+    validations:
+      required: true
+  - type: dropdown
+    id: partie
+    attributes:
+      label: Partie concernée
+      options:
+        - Page de croisement
+        - Mise à jour Windows (Mettre a jour les deces.cmd)
+        - Mise à jour Linux / macOS (build-deces-file.sh)
+        - Tests
+        - Documentation
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: Source des décès
+      options:
+        - deces.txt.gz
+        - Téléchargement direct depuis data.gouv.fr
+        - Sans objet
+  - type: input
+    id: environnement
+    attributes:
+      label: Système et navigateur
+      placeholder: Windows 11, Edge 142
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Messages d'erreur
+      description: Console du navigateur (F12, onglet Console) ou sortie du script.
+      render: text

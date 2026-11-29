@@ -89,7 +89,7 @@ les tests.
 
 ## Tests
 
-Les tests demandent Node.js 20 ou plus. Les commandes sont les mêmes sous Windows, Linux et macOS :
+Les tests demandent Node.js 22 ou plus (la CI utilise Node.js 24). Les commandes sont les mêmes sous Windows, Linux et macOS :
 
 ```sh
 cd tests
@@ -106,6 +106,19 @@ car leur pilotage repose sur des commandes propres à Chromium.
 
 Les listes de personnes (`*.csv`) et les fichiers INSEE sont exclus du dépôt par `.gitignore`.
 
+La parité du scoring, le test de bout en bout (Chrome) et ShellCheck tournent sur chaque push et
+chaque pull request (GitHub Actions).
+
+## Aide et contributions
+
+- **Une question, un bug, une idée** : ouvrez une [issue](../../issues/new/choose). Ne joignez
+  jamais de données personnelles réelles : des lignes fictives suffisent.
+- **Contribuer** : les contributions sont les bienvenues, voir [CONTRIBUTING.md](CONTRIBUTING.md).
+- **Faille de sécurité** : signalement privé uniquement, voir [SECURITY.md](SECURITY.md).
+
+Les participants s'engagent à respecter le [code de conduite](CODE_OF_CONDUCT.md).
+
 ## Licence
 
-LGPL-3.0 (voir `LICENCE`), comme le scoring de matchID dont la page est dérivée.
+LGPL-3.0 (voir `LICENCE`, qui complète la GPL-3.0 reproduite dans `COPYING`), comme le scoring de
+matchID dont la page est dérivée.
