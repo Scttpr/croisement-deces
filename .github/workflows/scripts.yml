@@ -20,7 +20,7 @@ jobs:
   parite:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # année d'il y a 45 jours : début janvier, l'année nouvelle n'a encore aucun fichier
       - name: Année testée
         run: echo "ANNEE=$(date -d '-45 days' +%Y)" >> "$GITHUB_ENV"
