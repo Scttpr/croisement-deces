@@ -16,7 +16,7 @@
     "damlev": "^1.0.0",
     "fastest-levenshtein": "^1.0.16",
     "fuzzball": "^2.1.3",
-    "puppeteer-core": "^24.0.0",
+    "puppeteer-core": "^25.19.0",
     "tsx": "^4.0.0"
   }
 }
