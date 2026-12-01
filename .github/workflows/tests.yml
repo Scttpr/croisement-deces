@@ -24,7 +24,7 @@ jobs:
           cache-dependency-path: tests/package-lock.json
       - run: npm ci
       # le fichier d'essai INSEE (~10 Mo) n'est téléchargé qu'une fois ; setup vérifie son empreinte
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: tests/fixtures/deces-2026-m08.txt
           key: fixture-${{ hashFiles('tests/fetch-fixture.mjs') }}
